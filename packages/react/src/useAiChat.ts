@@ -6,7 +6,7 @@
 // `linkAllowed` tells the interface which links of an answer it may draw. A question may carry the files
 // the visitor attached, which reach the model as the account that answers reads them.
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { appendAnswer, createChatGuard, failureCodeOf, GuardStop, runConversation } from '@tensorpass/aiconnect';
 import type {
@@ -265,6 +265,11 @@ export function useAiChat({ system, tools, guards }: UseAiChatOptions) {
   }, [client, tools, guards, moduleMessages, failureMessages]);
 
   const stop = useCallback(() => abort.current?.abort(), []);
+
+  // A module that leaves the page, as on a route change or when its element is removed, stops the answer it
+  // runs: it would go on streaming on the visitor's account, and run the site's tools, for a turn no one sees.
+  // The cleanup reads the answer running at that moment, so it holds the ref and not its value.
+  useEffect(() => () => abort.current?.abort(), []);
 
   const reset = useCallback(() => {
     abort.current?.abort();

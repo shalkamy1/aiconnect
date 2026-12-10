@@ -11,12 +11,14 @@ import type {
 import type { PreparedAttachment } from '@tensorpass/aiconnect/attachments';
 import type { ChatTurn } from './useAiChat.ts';
 
-// The hook's state: each `useState` and `useRef` of one call of the hook, in order.
+// The hook's state: each `useState` and `useRef` of one call of the hook, in order, and its effects, which
+// `unmount` runs and then cleans up as React does around a component's life.
 interface HookCells {
   values: unknown[];
+  effects: (() => void | (() => void))[];
   context: unknown;
 }
-const cells: HookCells = { values: [], context: null };
+const cells: HookCells = { values: [], effects: [], context: null };
 Object.assign(globalThis, { aiChatTestCells: cells });
 
 const reactStandIn = `
@@ -34,6 +36,9 @@ export function useRef(initial) {
 }
 export function useCallback(callback) {
   return callback;
+}
+export function useEffect(effect) {
+  cells.effects.push(effect);
 }
 `;
 const providerStandIn = 'export function useAiConnect() { return globalThis.aiChatTestCells.context; }';
@@ -108,6 +113,7 @@ function heldFirstSession(stopped: { text: string } | 'error', ...answers: strin
 // Empties the hook's cells and connects the page to the session, through an account that reads no images.
 function connect(session: ProviderSession): void {
   cells.values = [];
+  cells.effects = [];
   const reads = { image: false, pdf: false };
   const state = { status: 'connected', providerName: 'Claude', model: 'm', session, reads };
   const client = { state } as unknown as AiConnect;
@@ -187,6 +193,31 @@ test('a question sent while an answer runs stops that answer, which stays out of
     { question: 'Which book next?', text: 'Second answer', stopped: undefined },
     { question: 'And after that?', text: 'Third answer', stopped: undefined },
   ]);
+});
+
+// The component of the hook mounts, then leaves the page: each effect runs, then its cleanup.
+function unmount(): void {
+  const cleanups = cells.effects.map((effect) => effect());
+  for (const cleanup of cleanups) {
+    cleanup?.();
+  }
+}
+
+test('a module that leaves the page stops the answer it runs, with no failure to show', async () => {
+  const { session, requests, asked } = heldFirstSession('error');
+  const { chat } = useConnectedChat(session);
+  const first = chat.send('Which book first?');
+  await asked(1);
+  unmount();
+  // Read before the answer ends, since an answer that goes on running never ends here.
+  assert.equal(requests[0].signal?.aborted, true);
+  await first;
+  assert.equal(cells.values[6], null);
+});
+
+test('a module that leaves the page with no answer running stops nothing', () => {
+  useConnectedChat(bookSession('Try Piranesi.').session);
+  assert.doesNotThrow(unmount);
 });
 
 test('stop flags the turn it cut, and a stop or a question once the answer ended flags nothing', async () => {
