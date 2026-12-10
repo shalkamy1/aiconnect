@@ -4,7 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
-import { GoogleGenAI } from '@google/genai';
+import { ApiError, GoogleGenAI } from '@google/genai';
 import { ChatOpenAI } from '@langchain/openai';
 import { generateText, jsonSchema, Output, stepCountIs, streamText, tool } from 'ai';
 import OpenAI from 'openai';
@@ -16,6 +16,8 @@ interface Reply {
   texts?: string[];
   response?: ChatResponse;
   error?: Error;
+  // Fails once its texts streamed, as a provider that cuts an answer does.
+  failure?: Error;
   // Keeps the answer open until the request's signal aborts.
   hang?: boolean;
   // Answers without naming who answers, as no wallet may.
@@ -62,6 +64,9 @@ function scriptedWallet(...replies: Reply[]) {
         request.onStart?.(ANSWERING);
       }
       reply.texts?.forEach((text) => request.onText?.(text));
+      if (reply.failure) {
+        throw reply.failure;
+      }
       return reply.hang ? hang(request.signal) : reply.response!;
     },
   };
@@ -293,6 +298,25 @@ test('Google Gen AI streams content and runs a function call round trip', async 
   assert.deepEqual(result.functionCalls?.[0].args, { city: 'Paris' });
   assert.equal(result.usageMetadata?.promptTokenCount, 12);
   assert.deepEqual(wallet.requests[1].tools, [{ name: 'weather', description: '', inputSchema: WEATHER_SCHEMA }]);
+});
+
+// The stream opened with the first text, so the failure comes as an event of the stream, which the SDK raises as
+// the error of its status where a stream that breaks gives it no status or message.
+test('a wallet failure once Gemini\'s stream began becomes Google Gen AI\'s error of its status', async () => {
+  const failure = new WalletRequestError('Gemini answered 503: the model is overloaded', 503);
+  const wallet = scriptedWallet({ texts: ['Bon'], failure });
+  const client = new GoogleGenAI({ apiKey: 'aiwallet', httpOptions: { fetch: wallet.fetch } });
+  const stream = await client.models.generateContentStream({ model: 'gemini-anything', contents: 'Say hello' });
+  let text = '';
+  await assert.rejects(
+    (async () => {
+      for await (const chunk of stream) {
+        text += chunk.text ?? '';
+      }
+    })(),
+    (error) => error instanceof ApiError && error.status === 503 && /overloaded/.test(error.message),
+  );
+  assert.equal(text, 'Bon');
 });
 
 test('the Vercel AI SDK runs its tool loop on the Responses protocol', async () => {

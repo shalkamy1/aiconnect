@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { WalletRequestError } from '../walletProvider.ts';
 import { geminiContents } from './geminiContents.ts';
 
 const URL_GENERATE = new URL('https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent');
@@ -104,5 +105,16 @@ test('a function response holding parts, its images and files, is refused with a
   contents[2] = { role: 'user', parts: [{ functionResponse: { id: 'c1', name: 'cover', response: {}, parts } }] };
   assert.throws(() => geminiContents.read({ contents, tools }, URL_GENERATE), {
     status: 400, message: 'AI Wallet does not take images or files inside tool results',
+  });
+});
+
+test('an error has Google\'s shape and status, and a stream reports it as an event of the same shape', () => {
+  const error = new WalletRequestError('Overloaded', 503);
+  const shape = { error: { code: 503, message: 'Overloaded', status: 'UNAVAILABLE' } };
+  assert.deepEqual(geminiContents.error(error), shape);
+  assert.deepEqual(geminiContents.streamError?.(error), { data: shape });
+  const unknown = new WalletRequestError('The answer stopped', 502);
+  assert.deepEqual(geminiContents.streamError?.(unknown), {
+    data: { error: { code: 502, message: 'The answer stopped', status: 'INTERNAL' } },
   });
 });

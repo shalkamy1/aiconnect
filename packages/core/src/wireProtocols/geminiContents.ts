@@ -295,4 +295,9 @@ function errorBody(error: WalletRequestError) {
   return { error: { code: error.status, message: error.message, status: GOOGLE_STATUSES[error.status] ?? 'INTERNAL' } };
 }
 
-export const geminiContents: WireProtocol = { read, stream, body, error: errorBody };
+// A failure once the stream began is one more event of it, in the error's own shape, which Google's Gen AI SDK
+// raises as the error of its status. Without it the stream broke, and the SDK had neither status nor message.
+export const geminiContents: WireProtocol = {
+  read, stream, body, error: errorBody,
+  streamError: (error) => ({ data: errorBody(error) }),
+};
