@@ -154,14 +154,16 @@ function refuseCutToolCalls({ message, finishReason }: ChatResponse): void {
 
 // An answer that ends without any text leaves the visitor a blank turn: the token limit cut it before its text,
 // as it cuts a reasoning model that spent its tokens thinking, or the provider's filter stopped it. A model that
-// ends normally once its tools ran may add nothing, since the site shows the tools' results. An answer the
-// visitor stopped ends as they asked.
+// ends normally once its tools ran may add nothing, since the site shows the tools' results. So may one that
+// asks for tools at a step that offers none, as the last step does: it was not cut, and asked again it would
+// reach the same step. An answer the visitor stopped ends as they asked.
 function refuseEmptyAnswer(run: ConversationRun, { message, finishReason }: ChatResponse): void {
   if (message.content.trim() || run.options.signal?.aborted) {
     return;
   }
   const toolsRan = run.added.some((added) => added.role === 'tool');
-  if (finishReason !== 'stop' || !toolsRan) {
+  const askedForTools = finishReason === 'toolCalls' && Boolean(message.toolCalls?.length);
+  if (!toolsRan || (finishReason !== 'stop' && !askedForTools)) {
     throw interrupted(`The answer ended without any text, with the finish reason ${finishReason}`);
   }
 }

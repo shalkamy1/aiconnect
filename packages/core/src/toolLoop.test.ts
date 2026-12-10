@@ -179,6 +179,29 @@ test('an answer that ends normally with no text once its tools ran keeps the too
   assert.equal(finalAnswer(added)?.content, '');
 });
 
+// The last step offers no tools, and a model that still asks for one there, with no text, was not cut: asked
+// again, it would reach the same last step. Its tools' results stay, as in an answer that ends normally.
+test('an answer that asks for tools on the last step with no text, once its tools ran, keeps their results',
+  async () => {
+    const ran: string[] = [];
+    const watched: ToolSource = { ...tools, callTool: async (name) => { ran.push(name); return 'found'; } };
+    const session = answeredSession([ended('', 'toolCalls', [SEARCH]), ended('', 'toolCalls', [SEARCH])]);
+    const added = await runConversation({
+      session, tools: watched, maxSteps: 2, messages: [{ role: 'user', content: 'x' }],
+    });
+    assert.deepEqual(ran, ['search']);
+    assert.deepEqual(added.map((message) => message.role), ['assistant', 'tool', 'assistant']);
+    assert.deepEqual(added.at(-1), { role: 'assistant', content: '' });
+  });
+
+// With no tool run before it, the same answer leaves the visitor nothing to read.
+test('an answer that asks for tools with no text when none are offered and none ran stops as interrupted',
+  async () => {
+    const session = answeredSession([ended('', 'toolCalls', [SEARCH])]);
+    await assert.rejects(runConversation({ session, tools, maxSteps: 1, messages: [{ role: 'user', content: 'x' }] }),
+      { ...INTERRUPTED, message: 'The answer ended without any text, with the finish reason toolCalls' });
+  });
+
 test('an answer the visitor stopped before its text ends without an error', async () => {
   const controller = new AbortController();
   const session: ProviderSession = {
