@@ -1,7 +1,7 @@
-// An image as the model receives it: drawn again in the page at 1568 pixels on its long side at most, the
-// size Anthropic's docs recommend (https://platform.claude.com/docs/en/build-with-claude/vision), and
-// encoded as WebP, or as JPEG in a browser whose canvas does not write WebP. Drawing it again drops its
-// metadata, the GPS position of a photo included.
+// An image as the model receives it, attached by the visitor or returned by a tool: drawn again in the page at
+// 1568 pixels on its long side at most, the size Anthropic's docs recommend
+// (https://platform.claude.com/docs/en/build-with-claude/vision), and encoded as WebP, or as JPEG in a browser
+// whose canvas does not write WebP. Drawing it again drops its metadata, the GPS position of a photo included.
 
 import type { ImagePart } from '../types.ts';
 
@@ -67,9 +67,11 @@ export function fittedSize(width: number, height: number, longSide = IMAGE_LONG_
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-export async function preparedImage(file: File): Promise<ImagePart> {
-  const bitmap = await createImageBitmap(file).catch(() => {
-    throw new UnreadableFileError(file.name);
+// The image drawn again, with `name` naming it when the browser cannot read it: a file the visitor attached, or an
+// image a tool returned.
+export async function preparedImage(image: Blob, name: string): Promise<ImagePart> {
+  const bitmap = await createImageBitmap(image).catch(() => {
+    throw new UnreadableFileError(name);
   });
   try {
     const { width, height } = fittedSize(bitmap.width, bitmap.height);

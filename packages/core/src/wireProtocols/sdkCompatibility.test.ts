@@ -70,7 +70,8 @@ function scriptedWallet(...replies: Reply[]) {
       return reply.hang ? hang(request.signal) : reply.response!;
     },
   };
-  return { requests, fetch: createWalletFetch(async () => session) };
+  const connected = { status: 'connected' as const, providerName: 'Claude', session };
+  return { requests, fetch: createWalletFetch(async () => connected) };
 }
 
 const weatherCall: ToolCall = { id: 'call_1', name: 'weather', arguments: { city: 'Paris' } };

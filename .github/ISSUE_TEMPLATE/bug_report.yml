@@ -1,11 +1,15 @@
 name: Bug report
-description: Something in the SDK, the demo or an integration does not work as the docs say.
+description: Something in the SDK, the demo, an example or an integration does not work as the docs say.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
         A vulnerability does not belong here: report it in private, as SECURITY.md says.
+
+        A maintainer reads a report when it shows the bug on a recent version with a reproduction anyone can run. A report without a version, a reproduction or the output it gave gets the label `needs reproduction`, and it closes after 7 days without one.
+
+        AI Wallet, the extension, lives in its own repository. When the answer reaches the SDK already wrong, say so in the report, and the maintainers take it to the wallet.
   - type: dropdown
     id: part
     attributes:
@@ -17,39 +21,61 @@ body:
         - "@tensorpass/aiconnect-elements"
         - "@tensorpass/aiconnect-design"
         - The demo (apps/demo)
+        - An example (examples/)
         - The WordPress plugin
-        - The docs
+        - The README
+        - The docs at tensorpass.app/docs (name the page and quote the sentence in the reproduction)
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Version or commit
-      description: The package version, or the commit of this repository you built from.
-    validations:
-      required: true
-  - type: textarea
-    id: happened
-    attributes:
-      label: What happened
-      description: What you did, what you expected and what you got. Paste the error and the browser console when there is one.
+      label: Version and commit
+      description: The package version, and the commit of main you checked it on, such as "0.1.20, main at 9ec7e42". Check the bug on the latest release or on main first.
+      placeholder: 0.1.20, main at 9ec7e42
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: Steps to reproduce
-      description: The smallest page or script that shows it.
-      render: text
+      label: Reproduction
+      description: |
+        The smallest thing that shows the bug, as one of these three:
+        1. A script that runs from the repository root with Node.js 26, with what it prints.
+        2. A test beside the file it tests, which fails on main.
+        3. Numbered steps on a public page or on the demo, with the browser and the wallet version below.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should happen, and where the docs, a specification or the provider's API says so.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened, pasted from your run. The printed result, the error with its stack, the browser console, the request body, or a screenshot. Remove keys and tokens first.
     validations:
       required: true
   - type: input
     id: environment
     attributes:
       label: Browser and system
-      description: The browser with its version, the operating system, and the AI Wallet version when the wallet is involved.
+      description: The browser with its version, the operating system, and the AI Wallet version when the wallet is involved. "Node.js 26.15.0" when no browser is involved.
   - type: input
     id: account
     attributes:
       label: Account that answered
       description: The kind of account when a provider is involved, such as "Mistral API key". Never paste a key or a token.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched the open and closed issues and pull requests, and I link any that are related above.
+          required: true
+        - label: I ran the reproduction myself, and the actual output above comes from that run.
+          required: true

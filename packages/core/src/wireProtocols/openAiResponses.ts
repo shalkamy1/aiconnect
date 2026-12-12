@@ -17,8 +17,8 @@ import type { WalletRequestError } from '../walletProvider.ts';
 import type { EventWriter } from './eventStream.ts';
 import type { WalletAnswer } from './walletAnswer.ts';
 import {
-  EMPTY_PARAMETERS, allowedToolUse, errorType, filePart, requestToolArguments, toolNameOf, toolResultText, unsupported,
-  userContent,
+  EMPTY_PARAMETERS, allowedToolUse, errorType, filePart, requestToolArguments, toolNameOf, toolResultContent,
+  unsupported, userContent,
 } from './wireProtocol.ts';
 import type { AnswerContext, StreamError, ToolUse, WireProtocol, WireRequest } from './wireProtocol.ts';
 
@@ -181,7 +181,7 @@ function readItem(reading: Reading, item: InputItem): void {
     readFunctionCall(reading, item);
   } else if (item.type === 'function_call_output') {
     const toolCallId = callIdOf(item);
-    const content = toolResultText(partsOf(item.output));
+    const content = toolResultContent(partsOf(item.output));
     reading.messages.push({ role: 'tool', toolCallId, name: toolNameOf(reading.names, toolCallId), content });
   } else if (item.type === undefined || item.type === 'message') {
     reading.messages.push(readMessage(item));
@@ -400,7 +400,7 @@ function body(response: ChatResponse, context: AnswerContext, answered: Answered
 }
 
 function errorBody(error: WalletRequestError) {
-  return { error: { message: error.message, type: errorType(error.status), param: null, code: null } };
+  return { error: { message: error.message, type: errorType(error.status), param: null, code: error.code ?? null } };
 }
 
 function streamError(error: WalletRequestError): StreamError {

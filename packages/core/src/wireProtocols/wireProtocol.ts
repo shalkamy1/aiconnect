@@ -5,7 +5,7 @@
 import { dataUrl, inlineData, isTextFile, PDF_TYPE, textOf } from '../chatContent.ts';
 import { parseToolArguments } from '../toolArguments.ts';
 import type {
-  ChatRequest, ChatResponse, ContentPart, FilePart, JsonSchema, ToolChoice, ToolDefinition,
+  ChatRequest, ChatResponse, ContentPart, FilePart, JsonSchema, ToolChoice, ToolDefinition, ToolResultPart,
 } from '../types.ts';
 import { WalletRequestError } from '../walletProvider.ts';
 import type { EventWriter } from './eventStream.ts';
@@ -99,13 +99,16 @@ export function filePart(url: string | undefined, name: string | undefined): Fil
   return { type: 'file', url: dataUrl(inline), name: name || 'attachment' };
 }
 
-// The text of a tool result. The wallet's chat format gives a tool result text only, so an image or a file inside one
-// is refused: dropped, it would leave the model reading a result without it, or an empty one.
-export function toolResultText(parts: ContentPart[]): string {
-  if (parts.some((part) => part.type !== 'text')) {
-    throw unsupported('images or files inside tool results');
+// A tool result as the wallet's chat format holds it: its text, or its text and images as parts when it holds an
+// image. A file inside a tool result is refused, since the chat format has no place for it: dropped, it would leave
+// the model reading a result without it, or an empty one. Whether the connection takes the images is checked once
+// the site is connected (walletFetch.ts).
+export function toolResultContent(parts: ContentPart[]): string | ToolResultPart[] {
+  if (parts.some((part) => part.type === 'file')) {
+    throw unsupported('files inside tool results');
   }
-  return textOf(parts);
+  const resultParts = parts as ToolResultPart[];
+  return resultParts.some((part) => part.type === 'image') ? resultParts : textOf(resultParts);
 }
 
 // A single text stays a string; images, files or several parts stay parts.

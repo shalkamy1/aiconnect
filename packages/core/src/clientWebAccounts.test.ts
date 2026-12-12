@@ -141,3 +141,31 @@ test('a disconnect during the approval, then the approval, ends connected as the
   await connecting;
   assert.equal(client.state.status, 'connected');
 });
+
+// An Anthropic request whose tool result holds an image, as an app's SDK sends it through `client.fetch`.
+const COVER_REQUEST = { model: 'x', max_tokens: 100, messages: [
+  { role: 'user', content: 'The cover of Dune?' },
+  { role: 'assistant', content: [{ type: 'tool_use', id: 'c1', name: 'cover', input: {} }] },
+  { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', content: [
+    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBO' } },
+  ] }] },
+] };
+
+test('an older wallet\'s link takes no tool images, and the fetch refuses the image an app sends it', async () => {
+  const { client, answers, connecting } = await connectingDuringCheck();
+  answers.connect?.({ ...APPROVED, reads: { image: true, pdf: true } });
+  await connecting;
+  assert.equal(client.state.status === 'connected' && 'toolImages' in client.state, false);
+  const response = await client.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST', body: JSON.stringify(COVER_REQUEST),
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error.message, /Claude cannot take the images inside these tool results/);
+});
+
+test('a wallet\'s link that takes tool images says so in the state', async () => {
+  const { client, answers, connecting } = await connectingDuringCheck();
+  answers.connect?.({ ...APPROVED, reads: { image: true, pdf: true }, toolImages: true });
+  await connecting;
+  assert.equal(client.state.status === 'connected' && client.state.toolImages, true);
+});

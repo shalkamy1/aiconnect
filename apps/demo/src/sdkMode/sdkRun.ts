@@ -2,6 +2,7 @@
 // progress with, and the client whose `fetch` answers the SDK through the wallet. Every runner
 // declares the catalog's tools in its SDK's own format and runs them through its own loop.
 
+import { toolResultStandIn } from '@tensorpass/aiconnect';
 import type { AiConnect, ToolCall } from '@tensorpass/aiconnect';
 import { demoTools } from '../demoTools.ts';
 
@@ -22,10 +23,10 @@ export const MAX_STEPS = 4;
 
 export const catalogTools = () => demoTools.listTools();
 
-// Runs one of the catalog's tools and shows it in the chat.
+// Runs one of the catalog's tools and shows it in the chat. Each runner gives its SDK the result as text.
 export async function runTool(run: SdkRun, call: ToolCall): Promise<string> {
   run.onToolCall(call);
-  const result = await demoTools.callTool(call.name, call.arguments);
+  const result = toolResultStandIn(await demoTools.callTool(call.name, call.arguments));
   run.onToolResult(call, result);
   return result;
 }

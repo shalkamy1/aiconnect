@@ -2,13 +2,19 @@
 // The AI Connect command line. `npx @tensorpass/aiconnect site-key <domain>` creates the TensorPass site key of
 // a domain after the developer signs in to TensorPass in their browser, which comes back to the command on
 // this computer. `--gateway <url>` names another TensorPass gateway, and `--no-browser` only prints the sign
-// in's address, for a developer who opens it themselves.
+// in's address, for a developer who opens it themselves. `npx @tensorpass/aiconnect local-sources` prints the
+// Content-Security-Policy `connect-src` sources of the TensorPass app on an Android phone on one line, for a
+// policy written in a server's config file, such as a Caddyfile, which cannot import them.
 
 import { spawn } from 'node:child_process';
 import { PLAN_GATEWAY } from '@tensorpass/aiconnect';
+import { LOCAL_CONNECT_SOURCES } from '@tensorpass/aiconnect/local-connection';
 import { runSiteKey } from './siteKeyCommand.ts';
 
-const USAGE = 'Usage: npx @tensorpass/aiconnect site-key <domain> [--gateway <url>] [--no-browser]';
+const USAGE = [
+  'Usage: npx @tensorpass/aiconnect site-key <domain> [--gateway <url>] [--no-browser]',
+  '       npx @tensorpass/aiconnect local-sources',
+].join('\n');
 const OPENERS: Record<string, string> = { darwin: 'open', win32: 'explorer', linux: 'xdg-open' };
 
 function openBrowser(url: string): void {
@@ -23,9 +29,9 @@ function optionValue(args: string[], name: string): string | undefined {
   return index >= 0 ? args[index + 1] : undefined;
 }
 
-async function main(args: string[]): Promise<void> {
-  const [command, domain] = args;
-  if (command !== 'site-key' || !domain || domain.startsWith('--')) {
+async function siteKey(args: string[]): Promise<void> {
+  const domain = args[1];
+  if (!domain || domain.startsWith('--')) {
     console.error(USAGE);
     process.exitCode = 2;
     return;
@@ -38,6 +44,20 @@ async function main(args: string[]): Promise<void> {
     print: (line) => console.log(line),
     openBrowser: args.includes('--no-browser') ? () => undefined : openBrowser,
   });
+}
+
+async function main(args: string[]): Promise<void> {
+  const command = args[0];
+  if (command === 'site-key') {
+    await siteKey(args);
+    return;
+  }
+  if (command === 'local-sources' && args.length === 1) {
+    console.log(LOCAL_CONNECT_SOURCES.join(' '));
+    return;
+  }
+  console.error(USAGE);
+  process.exitCode = 2;
 }
 
 main(process.argv.slice(2)).catch((error: Error) => {

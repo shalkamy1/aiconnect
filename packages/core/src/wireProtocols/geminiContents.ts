@@ -2,16 +2,19 @@
 // models speak it. The path says whether to stream (`:streamGenerateContent`). Streamed answers go
 // as plain data events of the same response shape; the last one carries the tool calls, the
 // finish reason and the token counts. Gemini may leave tool call ids out: calls then get one in
-// order, and each result answers the first open call of its name.
+// order, and each result answers the first open call of its name. A function response carries its images in its
+// `parts`.
 
 import { textOf } from '../chatContent.ts';
 import type {
-  ChatMessage, ChatResponse, ContentPart, FinishReason, JsonSchema, ToolCall, ToolDefinition, Usage,
+  ChatMessage, ChatResponse, ContentPart, FinishReason, JsonSchema, ToolCall, ToolDefinition, ToolResultPart, Usage,
 } from '../types.ts';
 import { WalletRequestError } from '../walletProvider.ts';
 import type { EventWriter } from './eventStream.ts';
 import type { WalletAnswer } from './walletAnswer.ts';
-import { allowedToolUse, EMPTY_PARAMETERS, filePart, unsupported, userContent } from './wireProtocol.ts';
+import {
+  allowedToolUse, EMPTY_PARAMETERS, filePart, toolResultContent, unsupported, userContent,
+} from './wireProtocol.ts';
 import type { AnswerContext, ToolMode, ToolUse, WireProtocol, WireRequest } from './wireProtocol.ts';
 
 interface WirePart {
@@ -161,15 +164,19 @@ function answeredCall(reading: Reading, response: NonNullable<WirePart['function
   return reading.open.splice(index, 1)[0];
 }
 
+// A function response as a tool result: its response as JSON, then the images of its `parts`, which hold media
+// only (`FunctionResponsePart` in @google/genai). A file there is refused.
+function functionResult(response: NonNullable<WirePart['functionResponse']>): string | ToolResultPart[] {
+  const text = JSON.stringify(response.response ?? {});
+  const media = (response.parts ?? []).map((part) => partOf(part as WirePart));
+  return media.length ? toolResultContent([{ type: 'text', text }, ...media]) : text;
+}
+
 function readUser(reading: Reading, parts: WirePart[]): void {
   for (const part of parts.filter((candidate) => candidate.functionResponse)) {
     const response = part.functionResponse!;
-    // The parts of a function response are its images and files, which the wallet's chat format has no place for.
-    if (response.parts?.length) {
-      throw unsupported('images or files inside tool results');
-    }
+    const content = functionResult(response);
     const call = answeredCall(reading, response);
-    const content = JSON.stringify(response.response ?? {});
     reading.messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content });
   }
   const rest = parts.filter((part) => !part.functionResponse).map(partOf);

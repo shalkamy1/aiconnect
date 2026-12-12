@@ -252,7 +252,7 @@ That page runs `finishSignIn()` on load. It hands the answer to the page that op
 
 The Web Components take the page as `data-sign-in-callback` on their script tag or `sign-in-callback` on the element. Without a return page, the sign in comes back to the page itself, which finishes it as it loads. Where the browser blocks the popup, the tab itself goes to the sign in and the return page sends it back to the page it left. The credential, an OpenRouter key or a TensorPass token of 15 minutes with its refresh token, is kept in the site's `localStorage` for its origin, and `client.signOut()` removes it. A TensorPass sign out revokes its token. OpenRouter deletes a key only from the visitor's own account, so the SDK asks for a key labelled with the site's host that expires after 30 days, and after a sign out the `noWallet` state carries `activeKey`, the key's page on OpenRouter, which the connect window links to. Every script of the site's pages can read it there, which the wallet's accounts are kept from. A TensorPass token only answers chats, from the site's origin. Plan accounts such as ChatGPT, Claude, Gemini and Grok stay in the extension: on 15 November 2026 each of them refused a web page at its sign in or its chat.
 
-`client.webAccounts` lists the accounts the site offers, `client.signIn(account)` starts a sign in from a click, and the connection state goes through `signingIn` to `connected`, with `account` naming the web account, or back to `noWallet` with `signInFailure`. When the visitor closes the popup, the page leaves its waiting step as it regains focus, and still takes the answer if one comes. A TensorPass account without a plan gets the plans in the chat, read with `client.planAccess()`, and its question is answered once the plan is active. The [web accounts page](https://tensorpass.app/docs/providers/web-accounts) covers the details.
+`client.webAccounts` lists the accounts the site offers, `client.signIn(account)` starts a sign in from a click, and the connection state goes through `signingIn` to `connected`, with `account` naming the web account, or back to `noWallet` with `signInFailure`. When the visitor closes the popup, the page leaves its waiting step as it regains focus, and still takes the answer if one comes. A TensorPass account without a plan gets the plans in the chat, read with `client.planAccess()`, and its question is answered once the plan is active. A connected OpenRouter account asks OpenRouter's public model catalog (`/api/v1/models/{author}/{slug}/endpoints`) what its model reads, and its state carries `reads` from the answer: `image` when the model's `input_modalities` list `image`, and `pdf` when they list `file`. The modules then keep the visitor's images from a model that reads text only, as they do with the wallet. A TensorPass account sends no `reads`, so the modules treat it as reading images and PDFs as their text. The [web accounts page](https://tensorpass.app/docs/providers/web-accounts) covers the details.
 
 ## Use the AI SDK you already have
 
@@ -311,7 +311,7 @@ On Shopify, AI Connect comes as an app with a theme app extension: the merchant 
 
 ## Expose your site's tools over MCP
 
-Your site serves its tools from an MCP server, and the visitor's model calls them from the page. `McpToolSource` is the MCP client of `@tensorpass/aiconnect`. It connects over Streamable HTTP on first use, reads the tool list at each question, so a visitor who signs in gets the tools of their account, and returns each result as text. A result of text blocks gives their text. A result with an image, a sound, a resource link, an embedded resource or `structuredContent` gives one JSON document that holds every block, with the size and type of an image, a sound or a binary resource in place of its data, which the model does not receive.
+Your site serves its tools from an MCP server, and the visitor's model calls them from the page. `McpToolSource` is the MCP client of `@tensorpass/aiconnect`. It connects over Streamable HTTP on first use and reads the tool list at each question, so a visitor who signs in gets the tools of their account. A result of text blocks gives their text. When the model reads images, a result with an image gives parts, one per block: a text block as its text, an image block as the image, any other block and the `structuredContent` no text block holds as their JSON. Otherwise, a result with an image, a sound, a resource link, an embedded resource or `structuredContent` gives one JSON document that holds every block, with the size and type of an image, a sound or a binary resource in place of its data, which the model does not receive.
 
 ```ts
 import { McpToolSource } from '@tensorpass/aiconnect';
@@ -320,6 +320,23 @@ const tools = new McpToolSource('/api/mcp', 'Bookshop');
 ```
 
 A server of the 2026-07-28 revision may give its tool list a cache lifetime (`cacheHints` with `ttlMs`), and the source then reuses the list until that lifetime ends. The login the site's cookie or `fetch` sends is out of the source's sight, so a page that signs a visitor in or out without loading a new page calls `tools.authorizationChanged()` at that moment. The next question reads the list again for the new login, and the source keeps reusing that one. A module given `mcp` builds its own source, so such a page gives the module this source as `tools`.
+
+### Images in tool results
+
+A tool's images reach the visitor's model when four things hold: the site leaves them on, the wallet or the web account takes them in a tool result (`toolImages` in the connection state), the model reads images (`reads.image`), and the image fits the request's budget. The modules and `useAiChat` turn them on by default. A site turns them off with `toolImages={false}` on a module, `tool-images="false"` on a Web Component, or `toolImages: false` in `useAiChat`. The guards read text only, so words written inside an image from a third party MCP server, such as an instruction, reach the model unchecked: a site whose tools return images it does not produce turns them off. A headless site passes `toolImages: takesToolImages(client.state)` to `runConversation`, and its `ToolSource` reads `options.images` in `callTool` to know it may answer with image parts.
+
+In the page, each image is drawn again at 1568 pixels on its long side at most, without its metadata, and the images of every tool result share 20 images and 4 MB in each request: the newest are kept, and the older ones give way. A tool result keeps its images inside its salted envelope, whose tags start its first text part and end its last one. An image the model does not receive, because the site turned images off, the wallet is older, the model reads no images, the page cannot draw it or it is past the budget, reaches the model as its stand in, a JSON description with its media type and size. `toolResultStandIn(content)` writes that text, and `onToolResult` gives it for a result with images.
+
+| Account | Where the images of a tool result go |
+| --- | --- |
+| AI Wallet that sets `toolImages` on its link | In the tool message as image parts. The wallet's connector writes them in its provider's tool result. |
+| AI Wallet older than tool images | Nowhere: the model reads the stand in, since such a wallet refuses a chat whose tool message holds parts. |
+| OpenRouter signed in on the page | The text in the tool message, and the images in one user message after the run of tool messages, each result's images under a line naming its call, since an OpenAI chat completions tool message holds text only. The model's `reads` comes from OpenRouter's model catalog. |
+| TensorPass plan signed in on the page | Nowhere: the plan account says nothing of tool images or of what its model reads, so the model reads the stand in. |
+
+Through `AiConnect.fetch`, an app's own tool loop sends images in tool results as its SDK writes them: Anthropic `tool_result` image blocks, Responses `function_call_output` parts of type `input_image`, and Gemini `functionResponse.parts` with `inlineData`, which the Vercel AI SDK writes from a tool's `toModelOutput` media. They reach the wallet as image parts when the connection takes them and the model reads images. Otherwise the fetch answers 400 with the code `tool_images_unsupported`, since the app sent the image for the model to see. A file or a sound in a tool result gets a 400. A chat completions tool message holds text only in OpenAI's protocol, so an image there gets a 400: an app sends the image in a user message after the tool messages. The Vercel AI SDK's `openai.chat()` writes a tool's media as JSON text, which goes through as text.
+
+**Release note.** `ToolMessage.content` is now `string | ToolResultPart[]`, and `ToolSource.callTool` may return `ToolResultPart[]`. A `ToolSource` that returns a string still compiles. Code that reads a tool message's content as a string reads it with `textOf(message.content)`, or with `toolResultStandIn(message.content)` to keep a description of each image, and code that calls `callTool` itself does the same with its result. `WalletLink.toolImages`, `ConnectionState.toolImages`, `ToolCallOptions.images`, `ConversationOptions.toolImages`, `takesToolImages`, `toolResultStandIn`, `toolResultsForModel`, `TOOL_IMAGE_LIMITS`, `toolResultPartsEnvelope` and the failure code `tool_images_unsupported` are new.
 
 The tool loop of `useAiChat` and `runConversation` calls the tools the model asks for, in order, and sends the results back until the model answers in plain text, for 6 steps by default. When a tool throws, the model receives a `Tool error:` result and the conversation goes on. Your MCP server is reachable without the page, so it should validate each argument and check each result before returning it. The [MCP guide](https://tensorpass.app/docs/guides/mcp-tools) shows how to serve and design your tools.
 
@@ -377,6 +394,7 @@ On a screen up to 640 pixels wide, the side panel and the popup take the whole s
 | `suggestions` | Questions shown in an empty conversation, sent with one click. |
 | `toolLabels` | A plain name per tool, shown while it runs. |
 | `guards` | Your values for the guards: internal names, allowed hosts, the safe answer. |
+| `toolImages` | On unless `false`: the images your tools return reach a model that reads them. The Web Components take `tool-images="false"`. See [Images in tool results](#images-in-tool-results). |
 | `renderToolResults` | Your own cards for a turn's tool results. Its second argument holds every file the visitor added so far. |
 | `credit` | The TensorPass mark and the line "AI features powered by TensorPass" under the question box, in the page's language, linked to TensorPass with your host as the source. `{ href }` points the link at your own page. Inside the TensorPass app, where the visitor already is, it is left out. |
 | `footer` | Your own line under the question box, such as a privacy note, drawn before the credit. Nothing is drawn without it. |
@@ -451,6 +469,35 @@ The wallet keeps the accounts in an encrypted vault on the visitor's computer or
 A web account, which a visitor without the wallet signs in to on the page, works another way: its credential is kept in the site's `localStorage`, where the site's scripts can read it, and the page calls OpenRouter or TensorPass's gateway itself. A TensorPass token from a site lasts 15 minutes, answers chats only and only from that site's origin, and the visitor removes the site's access from their TensorPass account page.
 
 The modules and `useAiChat` run guards on each conversation, and they need no setup. Each conversation draws a random salt that marks the start and the end of your instructions and of each tool result. Text planted in your data therefore reaches the model as data. A question that tries to replace your instructions stops before it reaches the model. The question guard reads English, French, Hebrew, Arabic and simplified Chinese, and `questionPatterns` in `guards` adds your own patterns for the other languages your visitors write in. An answer stops at its first unsafe piece, and your safe answer replaces it. Unsafe pieces include a repeat of your instructions, a link outside the hosts you allow and a name you keep internal. The [security model](https://tensorpass.app/docs/security) and the [guards page](https://tensorpass.app/docs/modules/guards) describe each check.
+
+## Content Security Policy
+
+A site that sends a Content-Security-Policy lets its pages reach, in `connect-src`, every address AI Connect calls from the browser:
+
+1. the site's MCP server, usually on its own origin (`'self'`);
+2. `https://openrouter.ai` and `https://plan.tensorpass.app`, when the site offers the web accounts (Sign in with OpenRouter and Sign in with TensorPass);
+3. the TensorPass app on an Android phone, which Use TensorPass reaches over a WebSocket on the phone's loopback, on one of the ports 47760 to 47769.
+
+Since 0.1.21, `@tensorpass/aiconnect/local-connection` exports those ports as `LOCAL_PORTS` and the matching sources as `LOCAL_CONNECT_SOURCES`. The module holds no browser code, so `next.config.ts`, a `.mjs` config or a server middleware imports it:
+
+```ts
+import { LOCAL_CONNECT_SOURCES } from '@tensorpass/aiconnect/local-connection';
+
+const connectSources = ["'self'", 'https://openrouter.ai', 'https://plan.tensorpass.app', ...LOCAL_CONNECT_SOURCES];
+const connectSrc = `connect-src ${connectSources.join(' ')}`;
+```
+
+A policy written in a server's config file, such as a Caddyfile or an nginx configuration, takes the line the command prints:
+
+```bash
+npx @tensorpass/aiconnect local-sources
+```
+
+```text
+ws://127.0.0.1:47760 ws://127.0.0.1:47761 ws://127.0.0.1:47762 ws://127.0.0.1:47763 ws://127.0.0.1:47764 ws://127.0.0.1:47765 ws://127.0.0.1:47766 ws://127.0.0.1:47767 ws://127.0.0.1:47768 ws://127.0.0.1:47769
+```
+
+Each port is listed alone. A wildcard such as `ws://127.0.0.1:*` would also let the page reach every other service on the phone's loopback. A page whose policy leaves these sources out still offers Use TensorPass on Android, and the visitor comes back from the app to a page that cannot reach it.
 
 ## The wallet protocol
 

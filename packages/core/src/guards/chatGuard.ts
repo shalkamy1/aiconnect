@@ -1,14 +1,17 @@
 // The guards of one conversation, created when it starts: its salt, what the visitor typed and what the
 // site's tools returned so far, and the site's policy. The conversation loop asks it to check each
 // question and each answer, and to put the instructions and the tool results in their envelopes on the
-// way to the model, with each attached text file in its own. The interface asks it which links of an answer
-// it may draw and which tools it shows.
+// way to the model, with each attached text file in its own. A tool result that holds images keeps them inside
+// its envelope, and the guard remembers its text parts: the answer guard reads text only. The interface asks it
+// which links of an answer it may draw and which tools it shows.
 
 import { attachedText, fileText, textOf } from '../chatContent.ts';
-import type { ChatMessage, ContentPart, UserMessage } from '../types.ts';
+import type { ChatMessage, ContentPart, ToolResultPart, UserMessage } from '../types.ts';
 import { createAnswerStream, linkAllowed, validateAnswer } from './answerGuard.ts';
 import type { AnswerContext, AnswerStream } from './answerGuard.ts';
-import { attachmentEnvelope, newSalt, systemPrompt, toolResultEnvelope } from './envelopes.ts';
+import {
+  attachmentEnvelope, newSalt, systemPrompt, toolResultEnvelope, toolResultPartsEnvelope,
+} from './envelopes.ts';
 import { compilePatterns } from './policy.ts';
 import type { AnswerStop, AnswerVerdict, GuardPolicy, QuestionStop, QuestionVerdict } from './policy.ts';
 import { compileQuestionPatterns, validateContent } from './questionGuard.ts';
@@ -62,13 +65,25 @@ function enveloped(salt: string, message: UserMessage): UserMessage {
   };
 }
 
+// The texts of a tool result, each read apart by the answer guard, so a text part in JSON gives its fields.
+function resultTexts(content: string | ToolResultPart[]): string[] {
+  return typeof content === 'string'
+    ? [content]
+    : content.flatMap((part) => (part.type === 'text' ? [part.text] : []));
+}
+
 function forModel(salt: string, policy: GuardPolicy, messages: ChatMessage[]): ChatMessage[] {
   return messages.map((message) => {
     switch (message.role) {
       case 'system':
         return { role: 'system', content: systemPrompt({ salt, instructions: message.content, policy }) };
       case 'tool':
-        return { ...message, content: toolResultEnvelope(salt, message.content) };
+        return {
+          ...message,
+          content: typeof message.content === 'string'
+            ? toolResultEnvelope(salt, message.content)
+            : toolResultPartsEnvelope(salt, message.content),
+        };
       case 'user':
         return enveloped(salt, message);
       default:
@@ -106,7 +121,7 @@ export function createChatGuard(policy: GuardPolicy = {}): ChatGuard {
           typed.push(textOf(message.content), ...attachedText(message.content));
           visitorText = typed.join('\n');
         } else if (message.role === 'tool') {
-          returned.push(message.content);
+          returned.push(...resultTexts(message.content));
         }
       }
     },

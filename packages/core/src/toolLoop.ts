@@ -8,16 +8,20 @@
 // pieces before that one already reached the page, and the visitor's browser holds the whole answer:
 // what must stay out of a visitor's reach is held back on the site's server (see `checkToolResult`). An answer
 // that reached its token limit while it wrote tool calls runs none of them and ends with `answer_interrupted`,
-// as does an answer that ends without any text where the visitor expects one.
+// as does an answer that ends without any text where the visitor expects one. A tool's images reach the model
+// only with `toolImages`, drawn again and within one budget per request (toolResults.ts); without it, the model
+// reads a text stand in for each one, and so does `onToolResult`.
 
 import { answerPiece } from './answerSteps.ts';
 import { GuardStop } from './guards/chatGuard.ts';
 import type { ChatGuard } from './guards/chatGuard.ts';
 import type { AnswerStop } from './guards/policy.ts';
 import { toolError } from './toolError.ts';
+import { drawnToolResult, hasImages, toolResultsForModel, toolResultStandIn } from './toolResults.ts';
 import type {
-  AssistantMessage, ChatMessage, ChatResponse, ProviderSession, ToolCall, ToolDefinition, ToolSource,
+  AssistantMessage, ChatMessage, ChatResponse, ProviderSession, ToolCall, ToolDefinition, ToolResultPart, ToolSource,
 } from './types.ts';
+import { untilStopped } from './untilStopped.ts';
 import { WalletRequestError } from './walletProvider.ts';
 
 const DEFAULT_MAX_STEPS = 6;
@@ -31,7 +35,8 @@ const INTERRUPTED_STATUS = 502;
 export interface ConversationHooks {
   onText?: (delta: string) => void;
   onToolCall?: (call: ToolCall) => void;
-  // The tool's own result, as the site's tool returned it, outside the envelope the model reads.
+  // The tool's own result, outside the envelope the model reads: its text, as the site's tool returned it, or for a
+  // result with images, the JSON document of `toolResultStandIn`, which describes each image.
   onToolResult?: (call: ToolCall, result: string) => void;
 }
 
@@ -44,6 +49,9 @@ export interface ConversationOptions extends ConversationHooks {
   signal?: AbortSignal;
   // The guards of the conversation, from `createChatGuard`, kept for all its questions.
   guard?: ChatGuard;
+  // Whether the images of the tool results reach the model: true when the site allows them and the connection
+  // takes them (`takesToolImages`).
+  toolImages?: boolean;
 }
 
 // The answer's text as it streams, checked with everything streamed before it in the question.
@@ -114,7 +122,7 @@ function startRun(options: ConversationOptions): ConversationRun {
 
 async function askModel(run: ConversationRun, tools?: ToolDefinition[]): Promise<ChatResponse> {
   const { options, signal, watch } = run;
-  const messages = [...options.messages, ...run.added];
+  const messages = toolResultsForModel([...options.messages, ...run.added], options.toolImages === true);
   let response: ChatResponse;
   try {
     response = await options.session.chat({
@@ -166,37 +174,29 @@ function refuseEmptyAnswer(run: ConversationRun, { message, finishReason }: Chat
   }
 }
 
-// The tool's answer or the tool catalog, or the run's stop as soon as the visitor stops the answer. A source
-// that ignores the signal keeps its request running, and its late answer is dropped.
-function untilStopped<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (!signal) {
-    return work;
-  }
-  // A signal stopped before the work began fires no further `abort` event, so the run ends here.
-  if (signal.aborted) {
-    work.catch(() => {});
-    return Promise.reject(signal.reason);
-  }
-  return new Promise<T>((resolve, reject) => {
-    const stop = () => reject(signal.reason);
-    signal.addEventListener('abort', stop, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
-  });
+// The tool's result as the conversation keeps it: its images drawn again when the model reads them, and their stand
+// in otherwise. A result whose images none could be drawn reads as the stand in of the whole result, one JSON
+// document, as for a model that reads no images.
+async function keptResult(result: string | ToolResultPart[], images: boolean): Promise<string | ToolResultPart[]> {
+  const drawn = images ? await drawnToolResult(result) : result;
+  return images && hasImages(drawn) ? drawn : toolResultStandIn(result);
 }
 
 // Runs one call with the run's signal. A failing tool answers the model with a tool error, while a stopped
 // run ends the conversation, so Stop does not wait for a tool that hangs.
 async function runToolCall(tools: ToolSource, call: ToolCall, run: ConversationRun): Promise<ChatMessage> {
   const { options: hooks, signal } = run;
+  const images = hooks.toolImages === true;
   hooks.onToolCall?.(call);
-  let content: string;
+  let content: string | ToolResultPart[];
   try {
-    content = await untilStopped(tools.callTool(call.name, call.arguments, { signal }), signal);
+    const result = await untilStopped(tools.callTool(call.name, call.arguments, { signal, images }), signal);
+    content = await untilStopped(keptResult(result, images), signal);
   } catch (error) {
     signal?.throwIfAborted();
     content = toolError(error instanceof Error ? error.message : String(error));
   }
-  hooks.onToolResult?.(call, content);
+  hooks.onToolResult?.(call, toolResultStandIn(content));
   return { role: 'tool', toolCallId: call.id, name: call.name, content };
 }
 

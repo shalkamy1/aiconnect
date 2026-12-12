@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import type {
-  AiConnect, ChatMessage, ChatRequest, ChatResponse, ProviderSession, ToolSource,
+  AiConnect, ChatMessage, ChatRequest, ChatResponse, ConnectionState, ProviderSession, ToolCallOptions, ToolSource,
 } from '@tensorpass/aiconnect';
 import type { PreparedAttachment } from '@tensorpass/aiconnect/attachments';
 import type { ChatTurn } from './useAiChat.ts';
@@ -105,12 +105,13 @@ function heldFirstSession(stopped: { text: string } | 'error', ...answers: strin
   return { session, requests, asked };
 }
 
-// Empties the hook's cells and connects the page to the session, through an account that reads no images.
-function connect(session: ProviderSession): void {
+// Empties the hook's cells and connects the page to the session, through an account that reads no images unless
+// `link` says otherwise.
+function connect(session: ProviderSession, link: Partial<ConnectionState & { status: 'connected' }> = {}): void {
   cells.values = [];
   const reads = { image: false, pdf: false };
-  const state = { status: 'connected', providerName: 'Claude', model: 'm', session, reads };
-  const client = { state } as unknown as AiConnect;
+  const state = { status: 'connected', providerName: 'Claude', model: 'm', session, reads, ...link };
+  const client = { state, settledState: async () => state } as unknown as AiConnect;
   cells.context = {
     client, state, moduleMessages: builtInModuleMessages.en, failureMessages: builtInFailureMessages.en,
   };
@@ -224,4 +225,80 @@ test('an answer filtered to no text after its tool ran shows it stopped, and Ask
   });
   chat.dropFailedTurn();
   assert.deepEqual(turns(), []);
+});
+
+// A session that calls the cover tool, then answers, on a connection that takes tool images, and the options each
+// call of the tool gets.
+function coverConnection() {
+  const replies: ChatResponse[] = [];
+  const session: ProviderSession = {
+    providerId: 'aiwallet',
+    model: 'm',
+    chat: async () => replies.shift() ?? { message: { role: 'assistant', content: '', toolCalls: [
+      { id: 'c1', name: 'cover', arguments: {} },
+    ] }, finishReason: 'toolCalls', model: 'm' },
+  };
+  const calls: (ToolCallOptions | undefined)[] = [];
+  const tools: ToolSource = {
+    listTools: async () => [{ name: 'cover', description: 'A book cover', inputSchema: { type: 'object' } }],
+    callTool: async (_name, _args, options) => {
+      calls.push(options);
+      replies.push({ message: { role: 'assistant', content: 'A blue cover' }, finishReason: 'stop', model: 'm' });
+      return 'No cover';
+    },
+  };
+  connect(session, { toolImages: true, reads: { image: true, pdf: false } });
+  return { tools, calls };
+}
+
+test('a site\'s tools give the model images unless the site sets toolImages to false', async () => {
+  const allowed = coverConnection();
+  await useAiChat({ system: 'You answer about books.', tools: allowed.tools }).send('The cover of Piranesi?');
+  assert.equal(allowed.calls[0]?.images, true);
+  const refused = coverConnection();
+  await useAiChat({ system: 'You answer about books.', tools: refused.tools, toolImages: false })
+    .send('The cover of Piranesi?');
+  assert.equal(refused.calls[0]?.images, false);
+});
+
+// A page whose account signed in on the page still looks up what its model reads: the client's settled state
+// arrives once `known` is called, with the model reading images.
+function lookingUpReads(): { known: () => void } {
+  const { client, state } = cells.context as { client: AiConnect; state: ConnectionState };
+  const unknown = { ...state, reads: undefined } as ConnectionState;
+  let known: () => void = () => undefined;
+  const settled = new Promise<ConnectionState>((resolve) => {
+    known = () => resolve({ ...unknown, reads: { image: true, pdf: false } } as ConnectionState);
+  });
+  Object.assign(client, {
+    state: unknown,
+    settledState: (signal?: AbortSignal) => new Promise((resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      void settled.then(resolve);
+    }),
+  });
+  return { known };
+}
+
+test('a question sent before the model\'s reads are known waits for them, and gives the tools\' images', async () => {
+  const cover = coverConnection();
+  const { known } = lookingUpReads();
+  const sent = useAiChat({ system: 'You answer about books.', tools: cover.tools }).send('The cover of Piranesi?');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(cover.calls.length, 0);
+  known();
+  await sent;
+  assert.equal(cover.calls[0]?.images, true);
+});
+
+test('a stop while the model\'s reads are looked up ends the question at once and asks the model nothing', async () => {
+  const { session, requests } = bookSession('Try Piranesi.');
+  const { chat, turns } = useConnectedChat(session);
+  lookingUpReads();
+  const sent = chat.send('Which book next?');
+  chat.stop();
+  await sent;
+  assert.equal(requests.length, 0);
+  assert.equal(cells.values[5], false);
+  assert.equal(turns()[0]?.answer, '');
 });

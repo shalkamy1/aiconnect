@@ -2,18 +2,20 @@
 // and LangChain's ChatAnthropic speak it. Streamed answers go as named events: `message_start`, a
 // content block per text and per tool call, then `message_delta` with the stop reason and the
 // usage. `message_start` names the model of the account that answers, which the wallet tells
-// before the first text, and counts nothing yet, since the wallet reports usage once the answer ends.
+// before the first text, and counts nothing yet, since the wallet reports usage once the answer ends. A tool result
+// carries its text and its images.
 
 import { dataUrl, encodeBase64Text, textOf } from '../chatContent.ts';
 import type {
-  ChatMessage, ChatResponse, ContentPart, FinishReason, JsonSchema, ToolCall, ToolChoice, ToolDefinition, Usage,
+  ChatMessage, ChatResponse, ContentPart, FinishReason, JsonSchema, ToolCall, ToolChoice, ToolDefinition,
+  ToolResultPart, Usage,
 } from '../types.ts';
 import { toolError } from '../toolError.ts';
 import type { WalletRequestError } from '../walletProvider.ts';
 import type { EventWriter } from './eventStream.ts';
 import type { WalletAnswer } from './walletAnswer.ts';
 import {
-  EMPTY_PARAMETERS, errorType, filePart, toolNameOf, toolResultText, unsupported, userContent,
+  EMPTY_PARAMETERS, errorType, filePart, toolNameOf, toolResultContent, unsupported, userContent,
 } from './wireProtocol.ts';
 import type { AnswerContext, WireProtocol, WireRequest } from './wireProtocol.ts';
 
@@ -115,13 +117,21 @@ function partOf(block: WireBlock): ContentPart {
   throw unsupported(`${block.type} content`);
 }
 
+// A failed tool's result, with the tool error's prefix before its text and its images after.
+function failedResult(result: string | ToolResultPart[]): string | ToolResultPart[] {
+  if (typeof result === 'string') {
+    return toolError(result);
+  }
+  return [{ type: 'text', text: toolError(textOf(result)) }, ...result.filter((part) => part.type === 'image')];
+}
+
 // A user turn carries the results of the previous tool calls first, then what the user wrote.
 function readUser(blocks: WireBlock[], names: Map<string, string>): ChatMessage[] {
   const results = blocks.filter((block) => block.type === 'tool_result').map((block): ChatMessage => {
     const toolCallId = block.tool_use_id ?? '';
-    const text = toolResultText(blocksOf(block.content).map(partOf));
+    const result = toolResultContent(blocksOf(block.content).map(partOf));
     // A result the SDK marks as an error reads as the conversation loop writes a failed tool's.
-    const content = block.is_error ? toolError(text) : text;
+    const content = block.is_error ? failedResult(result) : result;
     return { role: 'tool', toolCallId, name: toolNameOf(names, toolCallId), content };
   });
   const parts = blocks.filter((block) => block.type !== 'tool_result').map(partOf);

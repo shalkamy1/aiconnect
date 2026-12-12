@@ -1,5 +1,6 @@
 // Reads the attributes every element shares into the props of a module: the instructions, the MCP
-// server, the copy, the language, the guards, the attachments and the TensorPass credit. Lists, maps, the
+// server and whether its images reach the model, the copy, the language, the guards, the attachments and the
+// TensorPass credit. `tool-images="false"` keeps the tools' images from the model. Lists, maps, the
 // guards, the attachments and the credit's link are written as JSON in their attribute; one that does not
 // parse is reported in the console and left out. `attachments` alone, with no value, takes every kind with
 // the default caps, and `credit` alone draws the credit with its link to TensorPass. The module's
@@ -11,7 +12,7 @@ import { builtInModuleMessages } from '@tensorpass/aiconnect-react';
 import type { AiModuleProps, Locale, ModuleCredit } from '@tensorpass/aiconnect-react';
 
 export const SHARED_ATTRIBUTES = [
-  'system', 'mcp', 'heading', 'intro', 'placeholder', 'suggestions', 'tool-labels', 'locale', 'guards',
+  'system', 'mcp', 'tool-images', 'heading', 'intro', 'placeholder', 'suggestions', 'tool-labels', 'locale', 'guards',
   'attachments', 'credit',
 ];
 
@@ -116,6 +117,19 @@ function creditOf(element: HTMLElement): ModuleCredit | undefined {
   return element.getAttribute('credit')?.trim() === '' ? true : jsonAttribute(element, 'credit', isCreditLink);
 }
 
+// `tool-images` is on unless it reads `false`. Any other value is reported in the console and leaves it on.
+function toolImagesOf(element: HTMLElement): boolean | undefined {
+  const raw = element.getAttribute('tool-images');
+  if (raw === null || raw === '' || raw === 'true') {
+    return undefined;
+  }
+  if (raw === 'false') {
+    return false;
+  }
+  console.error(`<${element.localName}> reads tool-images="false" or "true", not ${JSON.stringify(raw)}.`);
+  return undefined;
+}
+
 export function localeOf(element: HTMLElement): Locale {
   const locale = element.getAttribute('locale');
   if (locale === null) {
@@ -133,6 +147,7 @@ export function moduleProps(element: HTMLElement): Omit<AiModuleProps, 'tools'> 
   return {
     system: element.getAttribute('system') ?? '',
     mcp: text('mcp'),
+    toolImages: toolImagesOf(element),
     title: text('heading'),
     intro: text('intro'),
     placeholder: text('placeholder'),

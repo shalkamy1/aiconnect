@@ -2,6 +2,9 @@
 // laptop's screen (1366 by 657 pixels of page, 1280 by 720, 1440 by 900) in the popup, the side panel, the full
 // page mode and the inline chat, and on an iPhone. The compact step comes before the suggested questions, and the
 // questions appear with it once the wallet check ends, so they never move down when the step arrives.
+// The demo's web fonts can land after the questions show, and the step's title takes two lines in the fallback
+// font and one in Reddit Sans, which moves the questions up by 22 pixels. The test that reads the questions from
+// the page's first frame loads the page without its web fonts, so the module alone can move them.
 
 import { devices, expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
@@ -48,6 +51,9 @@ for (const viewport of LAPTOPS) {
 }
 
 test('the suggested questions never move once they show', async ({ page }) => {
+  // The page draws in its fallback fonts from its first frame to its last, so only the module can move the
+  // questions.
+  await page.route('**/*', (route) => (route.request().resourceType() === 'font' ? route.abort() : route.fallback()));
   // Every frame from the page's start, the place of the first question, while it shows.
   await page.addInitScript(() => {
     const places: number[] = [];
@@ -64,8 +70,12 @@ test('the suggested questions never move once they show', async ({ page }) => {
   });
   await page.goto('/?module=inline');
   await expect(page.locator('.aic-inline .aic-web-button').first()).toBeVisible();
-  await page.waitForTimeout(500);
-  const places = await page.evaluate(() => (window as unknown as { questionPlaces: number[] }).questionPlaces);
+  // The places once the page's fonts settled and a frame passed with the step drawn.
+  const places = await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(requestAnimationFrame);
+    return (window as unknown as { questionPlaces: number[] }).questionPlaces;
+  });
   expect(places.length).toBeGreaterThan(0);
   expect(new Set(places).size).toBe(1);
 });

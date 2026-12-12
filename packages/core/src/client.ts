@@ -10,7 +10,7 @@
 // account lives in the site's own storage, where the site's scripts can read it.
 // `fetch` lets the AI SDK a site already uses answer through the same connection.
 
-import type { ConnectionState } from './connectionState.ts';
+import type { ConnectedState, ConnectionState } from './connectionState.ts';
 import type { Dictation } from './dictation.ts';
 import { failureCodeOf } from './failures.ts';
 import type { ChatRequest, ChatResponse, ProviderSession, WalletLink } from './types.ts';
@@ -25,12 +25,13 @@ import type { WebAccountId } from './webAccounts/webAccountStore.ts';
 import { routeWithDraft, takeDraft } from './handOverDraft.ts';
 import type { LocalAccess } from './localConnection/localAccess.ts';
 import { localConnection } from './localConnection/localConnection.ts';
+import { untilStopped } from './untilStopped.ts';
 import { visitorWalletRoute } from './walletRoute.ts';
 import type { WalletRoute } from './walletRoute.ts';
 import { createWalletFetch } from './wireProtocols/walletFetch.ts';
 import type { WalletFetch } from './wireProtocols/walletFetch.ts';
 
-export type { ActiveWebKey, ConnectionState, WebSignInFailure } from './connectionState.ts';
+export type { ActiveWebKey, ConnectedState, ConnectionState, WebSignInFailure } from './connectionState.ts';
 
 // What a site sets on its client: its TensorPass site key, which offers the TensorPass plan's sign in to a
 // visitor without the wallet, and the models the web accounts answer with.
@@ -172,7 +173,7 @@ export class AiConnect {
   }
 
   // A `fetch` for the AI SDKs: it answers their requests through the wallet, in their own protocol.
-  readonly fetch: WalletFetch = createWalletFetch(() => this.connectedSession());
+  readonly fetch: WalletFetch = createWalletFetch(() => this.connected());
   readonly sdkOptions: SdkOptions = { apiKey: SDK_API_KEY, fetch: this.fetch, dangerouslyAllowBrowser: true };
   private readonly listeners = new Set<Listener>();
   private current: ConnectionState = { status: 'checking' };
@@ -276,14 +277,14 @@ export class AiConnect {
     }
   }
 
-  // The session of the connected site, once the status check or the visitor's approval is over.
-  private async connectedSession(): Promise<ProviderSession> {
+  // The connected state of the site, once the status check or the visitor's approval is over.
+  private async connected(): Promise<ConnectedState> {
     if (typeof window === 'undefined') {
       throw new WalletRequestError('AI Wallet answers in the browser only', 401);
     }
-    const state = await this.settled();
+    const state = await this.settledState();
     if (state.status === 'connected') {
-      return state.session;
+      return state;
     }
     if (state.status === 'error') {
       throw new WalletRequestError(state.message, 401, state.reason, state.code ?? 'site_not_connected');
@@ -291,7 +292,26 @@ export class AiConnect {
     throw new WalletRequestError(NOT_CONNECTED[state.status], 401, undefined, 'site_not_connected');
   }
 
-  private settled(): Promise<ConnectionState> {
+  /**
+   * The state once the status check, the visitor's approval or a sign in is over, and, for an account signed in on
+   * the page, once the lookup of what its model reads has ended. A question sent right after the sign in reads its
+   * connection here, so the images and files it carries go as the model reads them. With `signal`, the wait rejects
+   * with the signal's reason as soon as it aborts.
+   */
+  settledState(signal?: AbortSignal): Promise<ConnectionState> {
+    return untilStopped(this.settledReads(), signal);
+  }
+
+  private async settledReads(): Promise<ConnectionState> {
+    const state = await this.settledStatus();
+    if (state.status !== 'connected' || !state.account) {
+      return state;
+    }
+    await this.web.readsSettled();
+    return this.current;
+  }
+
+  private settledStatus(): Promise<ConnectionState> {
     if (!SETTLING.has(this.current.status)) {
       return Promise.resolve(this.current);
     }
@@ -383,6 +403,7 @@ export class AiConnect {
       session: walletSession(wallet, link),
       ...(link.reads ? { reads: link.reads } : {}),
       ...(dictation ? { dictation } : {}),
+      ...(link.toolImages === true ? { toolImages: true } : {}),
     });
   }
 

@@ -29,8 +29,9 @@ export type ConnectionState =
   | { status: 'connecting' }
   | { status: 'signingIn'; account: WebAccountId }
   // `account` names the web account that answers; it is absent when the wallet answers. `reads` says what
-  // the model reads besides text, when the wallet says it; `dictation` is there when the account
-  // transcribes the visitor's voice.
+  // the model reads besides text, when the wallet or OpenRouter's catalog says it; `dictation` is there when the
+  // account transcribes the visitor's voice. `toolImages` is true when the wallet, or the page for an OpenRouter
+  // account, takes images inside a tool result.
   | {
     status: 'connected';
     providerName: string;
@@ -39,6 +40,18 @@ export type ConnectionState =
     account?: WebAccountId;
     reads?: ReadableParts;
     dictation?: Dictation;
+    toolImages?: boolean;
   }
   // `code` says what failed, which the site words for the visitor (failures.ts).
   | { status: 'error'; message: string; reason?: WalletRefusal; code?: WalletFailureCode };
+
+export type ConnectedState = Extract<ConnectionState, { status: 'connected' }>;
+
+/**
+ * Whether the connection carries the images of tool results to a model that reads them: the wallet or the web
+ * account takes them, and the model is known to read images. An older wallet, which refuses a chat whose tool
+ * message holds parts, and a model whose reading is unknown get none.
+ */
+export function takesToolImages(state: ConnectionState): boolean {
+  return state.status === 'connected' && state.toolImages === true && state.reads?.image === true;
+}

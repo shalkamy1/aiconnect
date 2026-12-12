@@ -10,6 +10,7 @@ import {
   stepCountIs, streamText, tool, wrapLanguageModel,
 } from 'ai';
 import type { ModelMessage, UIMessage } from 'ai';
+import type { ConnectedState } from '../connectionState.ts';
 import type { ChatRequest, ChatResponse, ProviderSession, ToolCall } from '../types.ts';
 import { createOpenAiResponses } from './openAiResponses.ts';
 import { createWalletFetch } from './walletFetch.ts';
@@ -38,9 +39,13 @@ function hang(signal?: AbortSignal): Promise<never> {
   return new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
 }
 
+// A connection whose wallet takes images in tool results and whose model reads them.
+const TAKES_TOOL_IMAGES = { toolImages: true, reads: { image: true, pdf: true } };
+
 // A wallet behind one AiConnect fetch that answers each chat with the next scripted reply. It records what the wallet
-// was asked and the input items the SDK sent, so a test can tell that the SDK named an answer by reference.
-function scriptedWallet(...replies: Reply[]) {
+// was asked and the input items the SDK sent, so a test can tell that the SDK named an answer by reference. `link`
+// is what the connection says beyond its session.
+function linkedWallet(link: Partial<ConnectedState>, ...replies: Reply[]) {
   const requests: ChatRequest[] = [];
   const inputs: { type?: string }[][] = [];
   const session: ProviderSession = {
@@ -54,12 +59,17 @@ function scriptedWallet(...replies: Reply[]) {
       return reply.response ?? hang(request.signal);
     },
   };
-  const walletFetch = createWalletFetch(async () => session);
+  const connected: ConnectedState = { status: 'connected', providerName: 'Claude', session, ...link };
+  const walletFetch = createWalletFetch(async () => connected);
   const fetch: typeof walletFetch = async (input, init) => {
     inputs.push(JSON.parse(String(init?.body)).input);
     return walletFetch(input, init);
   };
   return { requests, inputs, openai: createOpenAI({ apiKey: 'aiwallet', fetch }) };
+}
+
+function scriptedWallet(...replies: Reply[]) {
+  return linkedWallet(TAKES_TOOL_IMAGES, ...replies);
 }
 
 const weatherCall: ToolCall = { id: 'call_1', name: 'weather', arguments: { city: 'Paris' } };
@@ -212,18 +222,36 @@ const screenshot = tool({
   }),
 });
 
-test('a tool result holding an image is refused with a 400, as the wallet gives a tool result text only', async () => {
-  const shotCall: ToolCall = { id: 'call_2', name: 'screenshot', arguments: {} };
-  const wallet = scriptedWallet(textReply('', [shotCall]));
-  await assert.rejects(
-    generateText({
-      model: wallet.openai(MODEL), prompt: 'What is on the page?', tools: { screenshot }, stopWhen: stepCountIs(2),
-      maxRetries: 0,
-    }),
-    (error) => APICallError.isInstance(error) && error.statusCode === 400
-      && /AI Wallet does not take images or files inside tool results/.test(error.message),
-  );
-  const output = wallet.inputs[1].find((item) => item.type === 'function_call_output') as { output: unknown[] };
-  assert.deepEqual(output.output.map((part) => (part as { type: string }).type), ['input_text', 'input_image']);
-  assert.equal(wallet.requests.length, 1);
+const shotCall: ToolCall = { id: 'call_2', name: 'screenshot', arguments: {} };
+
+const askScreenshot = (wallet: ReturnType<typeof scriptedWallet>) => generateText({
+  model: wallet.openai(MODEL), prompt: 'What is on the page?', tools: { screenshot }, stopWhen: stepCountIs(2),
+  maxRetries: 0,
+});
+
+test('a tool result holding an image reaches the model as its text and its image', async () => {
+  const wallet = scriptedWallet(textReply('', [shotCall]), textReply('A login form'));
+  const result = await askScreenshot(wallet);
+  assert.equal(result.text, 'A login form');
+  assert.deepEqual(wallet.requests[1].messages.at(-1), {
+    role: 'tool', toolCallId: 'call_2', name: 'screenshot',
+    content: [{ type: 'text', text: 'The page' }, { type: 'image', url: 'data:image/png;base64,iVBORw0KGgo=' }],
+  });
+});
+
+test('a tool result holding an image is refused with a 400 where the wallet or the model takes none', async () => {
+  const links: [Partial<ConnectedState>, RegExp][] = [
+    [{ reads: { image: true, pdf: true } }, /Claude cannot take the images .* this connection carries text only/],
+    [{ toolImages: true, reads: { image: false, pdf: false } }, /the model .* reads no images/],
+    [{ toolImages: true }, /the model .* reads no images, or does not say it does/],
+  ];
+  for (const [link, message] of links) {
+    const wallet = linkedWallet(link, textReply('', [shotCall]));
+    await assert.rejects(askScreenshot(wallet), (error) => APICallError.isInstance(error)
+      && error.statusCode === 400 && message.test(error.message)
+      && /"code":"tool_images_unsupported"/.test(error.responseBody ?? ''));
+    const output = wallet.inputs[1].find((item) => item.type === 'function_call_output') as { output: unknown[] };
+    assert.deepEqual(output.output.map((part) => (part as { type: string }).type), ['input_text', 'input_image']);
+    assert.equal(wallet.requests.length, 1);
+  }
 });

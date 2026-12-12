@@ -1,0 +1,64 @@
+# Answers the label `needs reproduction` with the rule, and closes the issue 7 days after the label
+# when no person has commented since. A pull request labelled `needs work` closes after 14 days without a change.
+# A maintainer sets both labels by hand. The workflow touches no other issue or pull request.
+# Modelled on vitejs/vite's issue-labeled.yml and issue-close-require.yml.
+name: Needs reproduction
+
+on:
+  issues:
+    types: [labeled]
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  explain:
+    if: github.event_name == 'issues' && github.event.label.name == 'needs reproduction'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Comment with the rule
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh issue comment "$NUMBER" --body "This report needs the part a maintainer named above before anyone can work on it: \
+          the version and commit, a reproduction anyone can run, or the output of your own run. \
+          CONTRIBUTING.md, section \"Report a bug\", lists the four. \
+          The issue closes 7 days after this label if nobody answers, and a maintainer opens it again when the missing part arrives."
+
+  close:
+    if: github.event_name != 'issues'
+    runs-on: ubuntu-24.04
+    permissions:
+      # actions/stale keeps its progress in the actions cache and deletes the previous entry, which needs actions: write.
+      actions: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          only-issue-labels: needs reproduction
+          only-pr-labels: needs work
+          stale-issue-label: needs reproduction
+          stale-pr-label: needs work
+          days-before-issue-stale: -1
+          days-before-pr-stale: -1
+          days-before-issue-close: 7
+          days-before-pr-close: 14
+          # False, so the comment of the job above does not take the label off.
+          # A comment from a person since the label still keeps the item open.
+          remove-issue-stale-when-updated: false
+          remove-pr-stale-when-updated: false
+          close-issue-reason: not_planned
+          close-issue-message: >
+            This report has had no version, reproduction or output for 7 days, so it is closed.
+            Add the missing part and a maintainer opens it again.
+          close-pr-message: >
+            This pull request has had no change for 14 days since the review named what it misses, so it is closed.
+            Push the missing part and ask for it to be opened again.
+          operations-per-run: 60

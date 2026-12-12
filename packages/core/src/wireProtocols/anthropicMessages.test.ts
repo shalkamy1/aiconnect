@@ -1,5 +1,6 @@
-// Unit tests of the Anthropic Messages protocol on its own: the tool choices the wallet refuses and the errors in
-// Anthropic's shape. The SDKs that speak the protocol are tested through the fetch in sdkCompatibility.test.ts.
+// Unit tests of the Anthropic Messages protocol on its own: the tool choices the wallet refuses, the images of a tool
+// result, and the errors in Anthropic's shape. The SDKs that speak the protocol are tested through the fetch in
+// sdkCompatibility.test.ts and sdkToolImages.test.ts.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -40,5 +41,30 @@ test('an error has Anthropic\'s shape and type for its status, and a stream repo
   assert.deepEqual(anthropicMessages.streamError?.(error), {
     event: 'error',
     data: { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } },
+  });
+});
+
+const COVER_CALL = { role: 'assistant', content: [{ type: 'tool_use', id: 'c1', name: 'cover', input: {} }] };
+const IMAGE = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBO' } };
+
+test('a tool result carries its text and its images as parts, and one marked as an error leads with the error', () => {
+  const result = (block: Record<string, unknown>) => {
+    const answer = { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', ...block }] };
+    return read({ messages: [...QUESTION, COVER_CALL, answer] }).request.messages.at(-1);
+  };
+  const parts = [{ type: 'text', text: 'The cover' }, IMAGE];
+  assert.deepEqual(result({ content: parts }), {
+    role: 'tool', toolCallId: 'c1', name: 'cover',
+    content: [{ type: 'text', text: 'The cover' }, { type: 'image', url: 'data:image/png;base64,iVBO' }],
+  });
+  assert.deepEqual(result({ content: [IMAGE, { type: 'text', text: 'No such cover' }], is_error: true }), {
+    role: 'tool', toolCallId: 'c1', name: 'cover',
+    content: [
+      { type: 'text', text: 'Tool error: No such cover' }, { type: 'image', url: 'data:image/png;base64,iVBO' },
+    ],
+  });
+  const pdf = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0' } };
+  assert.throws(() => result({ content: [pdf] }), {
+    status: 400, message: 'AI Wallet does not take files inside tool results',
   });
 });

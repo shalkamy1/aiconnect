@@ -5,7 +5,7 @@ import type { ChatEvent } from '../walletProvider.ts';
 import {
   createPageKeys, deriveFrameKey, fromBase64url, openFrame, sealFrame, toBase64url,
 } from './frameCipher.ts';
-import { LOCAL_PORTS } from './localChannel.ts';
+import { LOCAL_PORTS } from './localPorts.ts';
 import { LocalConnection } from './localConnection.ts';
 import { SESSION_LIFETIME_MS } from './localSession.ts';
 

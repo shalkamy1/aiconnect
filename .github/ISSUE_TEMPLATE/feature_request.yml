@@ -1,29 +1,39 @@
 name: Feature request
-description: A change to the SDK, a module or an integration, or a new connector.
+description: A change to the SDK, a module, an example or an integration.
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        A feature starts here, before any code. A maintainer answers with the label `accepted` when the direction suits the SDK, and a pull request for the feature is reviewed after that.
+
+        These go elsewhere. An AI provider the wallet should hold: https://tensorpass.app/connectors/propose. A change to AI Wallet itself: the wallet is proprietary and lives in its own repository, so describe what a site needs from it. A correction to https://tensorpass.app/docs: open an issue that names the page and quotes the sentence.
   - type: textarea
     id: need
     attributes:
       label: What you are trying to do
-      description: The site or the product you work on and what stops you today.
+      description: The site or the product you work on, and what stops you today.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
       label: What you propose
-      description: The behaviour you would like, with the code a site would write when you can show it.
+      description: The behaviour you would like, with the code a site would write. Name the public API it adds or changes.
     validations:
       required: true
   - type: textarea
-    id: alternatives
+    id: checked
     attributes:
-      label: What you tried
-      description: The other ways you considered and why they fall short.
+      label: What you checked
+      description: The docs pages and the code you read, what you tried, and what it gave. Paste the command and its output when you ran one.
+    validations:
+      required: true
   - type: checkboxes
-    id: contribute
+    id: checks
     attributes:
-      label: Contribution
+      label: Checks
       options:
-        - label: I can send the pull request for this.
+        - label: I searched the open and closed issues and pull requests, and I link any that are related above.
+          required: true
+        - label: I can send the pull request once a maintainer accepts the proposal.

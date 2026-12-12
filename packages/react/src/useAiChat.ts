@@ -4,11 +4,14 @@
 // the turn keeps the text streamed so far. Every conversation runs under its guards, tuned with
 // `guards`: a question or an answer they stop shows the site's safe answer in its place, and
 // `linkAllowed` tells the interface which links of an answer it may draw. A question may carry the files
-// the visitor attached, which reach the model as the account that answers reads them.
+// the visitor attached, which reach the model as the account that answers reads them, and the images the site's
+// tools return reach a model that reads them unless the site sets `toolImages: false`.
 
 import { useCallback, useRef, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import { appendAnswer, createChatGuard, failureCodeOf, GuardStop, runConversation } from '@tensorpass/aiconnect';
+import {
+  appendAnswer, createChatGuard, failureCodeOf, GuardStop, runConversation, takesToolImages, toolResultsForModel,
+} from '@tensorpass/aiconnect';
 import type {
   AiConnect, ChatGuard, ChatMessage, ConnectionState, ContentPart, ConversationHooks, GuardPolicy, ProviderSession,
   ReadableParts, ToolCall, ToolSource, WalletFailureCode,
@@ -56,6 +59,9 @@ export interface UseAiChatOptions {
   // The site's own values for the guards every conversation runs under, read at the conversation's first
   // question.
   guards?: GuardPolicy;
+  // Whether the images the site's tools return reach a model that reads them; on unless `false`. The guards read
+  // text only, so a site whose tools return images it does not control turns them off.
+  toolImages?: boolean;
 }
 
 // Before the first question there is no answer, so no link to draw.
@@ -120,6 +126,8 @@ function lastTurnHooks(updateTurn: RunWrites['updateTurn'], guard: ChatGuard): C
 
 interface QuestionRun {
   session: ProviderSession;
+  // Whether the tools' images reach the model of this question.
+  toolImages: boolean;
   tools?: ToolSource;
   guard: ChatGuard;
   transcript: RefObject<ChatMessage[]>;
@@ -130,12 +138,15 @@ interface QuestionRun {
 
 // Runs one question on the visitor's model and keeps the exchange in the transcript. A question that
 // was stopped or failed adds nothing to it.
-async function answerQuestion({ session, tools, guard, transcript, asked, signal, writes }: QuestionRun) {
+// The tools' images of earlier questions count in the request as the model will read them, so they give way
+// before the visitor's attachments do.
+async function answerQuestion({ session, toolImages, tools, guard, transcript, asked, signal, writes }: QuestionRun) {
   const added = await runConversation({
     session,
     tools,
     guard,
-    messages: withinRequestBudget([...transcript.current, asked]),
+    toolImages,
+    messages: withinRequestBudget(toolResultsForModel([...transcript.current, asked], toolImages)),
     signal,
     ...lastTurnHooks(writes.updateTurn, guard),
   });
@@ -173,6 +184,8 @@ function answerFailure(reason: unknown, connection: Extract<ConnectionState, { s
 // What a question's run needs from the hook besides the question.
 interface SendContext {
   connection: Extract<ConnectionState, { status: 'connected' }>;
+  // The site allows the tools' images.
+  toolImages: boolean;
   guard: ChatGuard;
   tools?: ToolSource;
   transcript: RefObject<ChatMessage[]>;
@@ -199,6 +212,19 @@ async function askedMessage(
   return { role: 'user', content: [...text, ...parts] };
 }
 
+// What the model of the question reads, once the client knows it: an account signed in on the page looks it up in
+// its provider's catalog, and the question waits for that lookup, so its files and its tools' images go as the model
+// reads them. A stop ends the wait at once. The run takes the session and the tools' images of that state. A state
+// that left `connected` meanwhile, as after a sign out, keeps the connection the question was sent on, whose session
+// then answers why it cannot.
+async function settledReads(run: QuestionRun, context: SendContext): Promise<ReadableParts> {
+  const settled = await context.failures.client.settledState(run.signal);
+  const connection = settled.status === 'connected' ? settled : context.connection;
+  run.session = connection.session;
+  run.toolImages = context.toolImages && takesToolImages(connection);
+  return connection.reads ?? UNKNOWN_READS;
+}
+
 // Sends one question and writes its outcome: the answer, the guard's safe answer, or the failure. A question sent
 // while an answer runs, as from a module's `ask` handle, stops that answer as `stop` does: it would otherwise go on
 // writing into the new question's turn, and join the transcript after it once it ends.
@@ -213,10 +239,11 @@ async function sendQuestion(question: AskedQuestion, context: SendContext): Prom
   setTurns((current) => [...current, {
     question: question.text, attachments: question.attachments, answer: '', tools: [],
   }]);
-  const run: QuestionRun = { session: connection.session, tools, guard, transcript, signal,
+  const run: QuestionRun = { session: connection.session, toolImages: false, tools, guard, transcript, signal,
     writes: runWrites(signal, setTurns, transcript), asked: { role: 'user', content: question.text } };
   try {
-    run.asked = await askedMessage(question, connection.reads ?? UNKNOWN_READS, run.writes.updateTurn);
+    const reads = await settledReads(run, context);
+    run.asked = await askedMessage(question, reads, run.writes.updateTurn);
     // A question stopped while its files were read asks the model nothing.
     signal.throwIfAborted();
     await answerQuestion(run);
@@ -237,7 +264,7 @@ async function sendQuestion(question: AskedQuestion, context: SendContext): Prom
   }
 }
 
-export function useAiChat({ system, tools, guards }: UseAiChatOptions) {
+export function useAiChat({ system, tools, guards, toolImages = true }: UseAiChatOptions) {
   const { client, state, moduleMessages, failureMessages } = useAiConnect();
   const transcript = useRef<ChatMessage[]>([{ role: 'system', content: system }]);
   const abort = useRef<AbortController | null>(null);
@@ -260,9 +287,9 @@ export function useAiChat({ system, tools, guards }: UseAiChatOptions) {
     }
     activeGuard.current ??= createChatGuard(guards);
     setGuard(activeGuard.current);
-    await sendQuestion({ ...asked, text }, { connection, guard: activeGuard.current, tools, transcript, abort,
-      setTurns, setFailure, setBusy, copy: moduleMessages, failures: { client, messages: failureMessages } });
-  }, [client, tools, guards, moduleMessages, failureMessages]);
+    await sendQuestion({ ...asked, text }, { connection, toolImages, guard: activeGuard.current, tools, transcript,
+      abort, setTurns, setFailure, setBusy, copy: moduleMessages, failures: { client, messages: failureMessages } });
+  }, [client, tools, guards, toolImages, moduleMessages, failureMessages]);
 
   const stop = useCallback(() => abort.current?.abort(), []);
 

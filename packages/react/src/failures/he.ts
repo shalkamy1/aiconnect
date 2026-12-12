@@ -39,6 +39,8 @@ export const heFailures: FailureMessages = {
     wallet_error: '{wallet} לא הצליח לענות. נסו שוב בעוד רגע.',
     dictation_unavailable: '{account} לא מקבל הכתבה. הקלידו את השאלה, או בחרו בתוך {wallet} חשבון שמקבל הכתבה.',
     site_tools_failed: 'הכלים של האתר הזה לא מגיבים. נסו שוב בעוד רגע.',
+    tool_images_unsupported: '{account} לא יכול לראות את התמונות שהכלים של האתר הזה החזירו. בחרו בתוך {wallet} '
+      + 'מודל שקורא תמונות, ונסו שוב.',
   },
   local: {
     approval_needed: 'TensorPass ממתין לאישור שלכם לאתר הזה. הקישו על ההתראה של TensorPass כדי לאשר אותו.',
@@ -57,6 +59,8 @@ export const heFailures: FailureMessages = {
     model_unavailable: '{account} לא מציע את המודל שהאתר הזה משתמש בו. חברו חשבון אחר, או נסו שוב מאוחר יותר.',
     provider_refused: '{account} לא הצליח לענות על השאלה הזו. נסו שוב בעוד רגע.',
     dictation_unavailable: '{account} לא מקבל הכתבה. הקלידו את השאלה במקום זאת.',
+    tool_images_unsupported: '{account} לא יכול לראות את התמונות שהכלים של האתר הזה החזירו. שאלו שאלה שלא '
+      + 'צריכה תמונות.',
   },
   generic: 'משהו השתבש. נסו שוב בעוד רגע.',
 };

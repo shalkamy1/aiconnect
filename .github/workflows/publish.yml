@@ -42,13 +42,10 @@ jobs:
       - run: npm run release:smoke
       # A manual run on main validates the release without publishing. Tags publish in dependency order.
       # Authentication is npm trusted publishing for this workflow; no npm token is stored in GitHub.
+      # scripts/publish-packages.sh skips a version npm already holds and tries a failed publish again.
       - name: Publish with provenance
         if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          npm publish --workspace @tensorpass/aiconnect-design --provenance
-          npm publish --workspace @tensorpass/aiconnect --provenance
-          npm publish --workspace @tensorpass/aiconnect-react --provenance
-          npm publish --workspace @tensorpass/aiconnect-elements --provenance
+        run: bash scripts/publish-packages.sh
 
   # Once the four packages are on npm, the tag gets its GitHub Release, with the notes of its version taken from the
   # changelog at https://tensorpass.app/docs/changelog. A changelog without that version stops this job alone, and a

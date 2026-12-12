@@ -125,6 +125,33 @@ function searchTools(): ToolSource & { ran: unknown[] } {
 
 const INTERRUPTED = { status: 502, code: 'answer_interrupted' };
 
+test('a tool result\'s text stays in its tool message, and its images follow the tool messages', async () => {
+  const { fetch, calls } = played([stream(TEXT_ANSWER)]);
+  const cover = { type: 'image' as const, url: 'data:image/webp;base64,UklGRg' };
+  await webSession(config(fetch)).chat({ messages: [
+    { role: 'user', content: 'Covers of Piranesi and Circe' },
+    { role: 'assistant', content: '', toolCalls: [
+      { id: 'c1', name: 'cover', arguments: { title: 'Piranesi' } },
+      { id: 'c2', name: 'cover', arguments: { title: 'Circe' } },
+    ] },
+    { role: 'tool', toolCallId: 'c1', name: 'cover', content: [
+      { type: 'text', text: '<tool-result-s>\nPiranesi' }, cover, { type: 'text', text: 'blue\n</tool-result-s>' },
+    ] },
+    { role: 'tool', toolCallId: 'c2', name: 'cover', content: 'No cover for Circe' },
+    { role: 'assistant', content: 'Here they are.' },
+  ] });
+  const messages = calls[0].body.messages as Record<string, unknown>[];
+  assert.deepEqual(messages.slice(2), [
+    { role: 'tool', tool_call_id: 'c1', content: '<tool-result-s>\nPiranesi\nblue\n</tool-result-s>' },
+    { role: 'tool', tool_call_id: 'c2', content: 'No cover for Circe' },
+    { role: 'user', content: [
+      { type: 'text', text: 'The images the tool cover returned (c1):' },
+      { type: 'image_url', image_url: { url: cover.url } },
+    ] },
+    { role: 'assistant', content: 'Here they are.' },
+  ]);
+});
+
 test('a tool call cut at the token limit is not run, and the answer stops as interrupted', async () => {
   // The model is writing the arguments of a call when the provider stops at the token limit.
   const unfinished = { index: 0, id: 'call_1', function: { name: 'search', arguments: '{"q":"ca' } };

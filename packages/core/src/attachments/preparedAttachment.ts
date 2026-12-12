@@ -45,7 +45,7 @@ export async function prepareAttachment(
 ): Promise<PreparedAttachment> {
   const facts = { name: file.name, size: file.size, kind };
   if (kind === 'image') {
-    const part = await preparedImage(file);
+    const part = await preparedImage(file, file.name);
     return { ...facts, part, bytes: partBytes(part) };
   }
   if (kind === 'pdf') {

@@ -57,7 +57,8 @@ test('a tool message holding an image is refused with a 400, as OpenAI refuses i
     },
   ];
   assert.throws(() => openAiChat.read({ messages, tools: TOOLS }, URL_CHAT), {
-    status: 400, message: 'AI Wallet does not take images or files inside tool results',
+    status: 400, message: 'AI Wallet does not take images inside a chat completions tool message, which holds text '
+      + 'only; send them in a user message after the tool messages',
   });
   const text = { ...messages[2], content: [{ type: 'text', text: 'The cover' }] };
   const read = openAiChat.read({ messages: [...messages.slice(0, 2), text], tools: TOOLS }, URL_CHAT).request;

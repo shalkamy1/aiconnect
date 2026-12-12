@@ -43,8 +43,10 @@ export const WALLET_FAILURE_CODES = [
   'wallet_updated',
   'wallet_error',
   'dictation_unavailable',
-  // The site's own tools, which the SDK loads and calls.
+  // The site's own tools, which the SDK loads and calls, and the images a site's AI SDK sent inside tool results to
+  // a connection or a model that takes none there.
   'site_tools_failed',
+  'tool_images_unsupported',
 ] as const;
 
 export type WalletFailureCode = (typeof WALLET_FAILURE_CODES)[number];
