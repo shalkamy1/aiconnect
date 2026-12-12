@@ -34,7 +34,7 @@ test.describe('Safari on an iPhone', () => {
 
   test('the connect window offers the AI Wallet app', async ({ page }) => {
     const dialog = await openConnectWindow(page);
-    await expect(dialog.getByText('Use your AI on this iPhone')).toBeVisible();
+    await expect(dialog.getByText('Use your AI on this device')).toBeVisible();
     const app = dialog.getByRole('link', { name: 'Get the TensorPass app' });
     await expect(app).toHaveAttribute('href', 'https://tensorpass.app/wallet?browser=safari');
     await expect(dialog.getByRole('link')).toHaveCount(1);
@@ -48,6 +48,22 @@ test.describe('Safari on an iPhone', () => {
       expect(page.url()).toBe(`${ORIGIN}/?module=${module}`);
       await expect(page.locator('p, li, span').filter({ hasText: DRAFT })).toHaveCount(0);
     }
+  });
+});
+
+test.describe('Safari on an iPad with a desktop user agent', () => {
+  const userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) '
+    + 'Version/17.4 Safari/605.1.15';
+  test.use(phone(devices['iPad Pro 11'], userAgent));
+
+  test('the app install step uses copy that also fits iPad', async ({ page }) => {
+    // Chromium emulation does not report the iPad's five touch points.
+    await page.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 }));
+    const dialog = await openConnectWindow(page);
+    await expect(dialog.getByText('Use your AI on this device')).toBeVisible();
+    await expect(dialog.getByText(/keeps your AI accounts on this device/)).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Get the TensorPass app' }))
+      .toHaveAttribute('href', 'https://tensorpass.app/wallet?browser=safari');
   });
 });
 

@@ -72,6 +72,13 @@ async function refusalOf(config: WebSessionConfig, response: Response): Promise<
 // The status of a provider the page could not reach.
 const UNREACHABLE_STATUS = 502;
 
+// The failure of a call the page could not send, as on a network failure: a chat call, or the renewal of a
+// TensorPass plan token (tensorPassAccount.ts).
+export function unreachable(providerName: string, failure: unknown): WalletRequestError {
+  const message = failure instanceof Error ? failure.message : String(failure);
+  return new WalletRequestError(`${providerName}: ${message}`, UNREACHABLE_STATUS, undefined, 'provider_unreachable');
+}
+
 // The header that carries a credential to its provider: an OpenRouter key or a TensorPass plan token.
 export function bearerOf(credential: WebCredential | null): Record<string, string> {
   if (!credential) {
@@ -96,10 +103,7 @@ async function send(
     if (request.signal?.aborted) {
       throw failure;
     }
-    const message = failure instanceof Error ? failure.message : String(failure);
-    throw new WalletRequestError(
-      `${config.providerName}: ${message}`, UNREACHABLE_STATUS, undefined, 'provider_unreachable',
-    );
+    throw unreachable(config.providerName, failure);
   }
 }
 

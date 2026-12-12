@@ -64,3 +64,20 @@ test('a tool message holding an image is refused with a 400, as OpenAI refuses i
   const read = openAiChat.read({ messages: [...messages.slice(0, 2), text], tools: TOOLS }, URL_CHAT).request;
   assert.deepEqual(read.messages[2], { role: 'tool', toolCallId: 'call_1', name: 'search', content: 'The cover' });
 });
+
+test('a tool message\'s text parts reach the model a part to a line, so `42` and `17` do not read as `4217`', () => {
+  const call = { id: 'call_1', type: 'function', function: { name: 'search', arguments: '{}' } };
+  const messages = [
+    { role: 'user', content: 'How many orders?' },
+    { role: 'assistant', content: null, tool_calls: [call] },
+    {
+      role: 'tool',
+      tool_call_id: 'call_1',
+      content: [{ type: 'text', text: 'open orders: 42' }, { type: 'text', text: 'closed orders: 17' }],
+    },
+  ];
+  const read = openAiChat.read({ messages, tools: TOOLS }, URL_CHAT).request;
+  assert.deepEqual(read.messages[2], {
+    role: 'tool', toolCallId: 'call_1', name: 'search', content: 'open orders: 42\nclosed orders: 17',
+  });
+});

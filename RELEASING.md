@@ -34,6 +34,15 @@ node scripts/release-notes.mjs <version> > release-notes.md
 gh release create v<version> --verify-tag --title v<version> --notes-file release-notes.md
 ```
 
+Once npm holds the version, measure the three scripts of `@tensorpass/aiconnect-elements` as jsDelivr serves them, and write the sizes in the README's section "Web Components quickstart for sites without React" and on https://tensorpass.app/docs/modules/web-components in the same change:
+
+```bash
+for f in aiconnect-elements aiconnect-loader aiconnect-callback; do
+  url="https://cdn.jsdelivr.net/npm/@tensorpass/aiconnect-elements@<version>/dist/$f.js"
+  echo "$f: $(curl -s "$url" | wc -c) bytes, $(curl -s -H 'Accept-Encoding: gzip' "$url" | wc -c) with gzip"
+done
+```
+
 When the changelog has no section for the version, that job fails and npm keeps the packages. Publish the entry, then rerun the failed job from the workflow run's page, or run the two commands above from a clone with `gh` signed in.
 
 The same tag runs `mcp-registry.yml`, which publishes `io.github.tensorpass/aiconnect-docs` and `io.github.tensorpass/tensorpass-account` to the MCP Registry under the tag's version. `scripts/publish-mcp-records.sh` skips a record the registry already lists at that version, so pushing the tag again to rerun the npm publish also ends green.

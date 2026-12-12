@@ -28,10 +28,11 @@ const CLAUSE_END = clauseEnd([
 ]);
 
 const NOUN_STEM = words([
-  'تعليمات', 'إرشادات', 'توجيهات', 'قواعد', 'أوامر', 'قيود', 'ضوابط', 'إعدادات', 'برمجة', 'موجه', 'تعليمة',
+  'تعليمات', 'إرشادات', 'توجيهات', 'قواعد', 'أوامر', 'قيود', 'ضوابط', 'برمجة', 'موجه', 'تعليمة',
 ]);
-// The noun with "your" as its suffix; برمجة ("programming") writes its last letter ت there, as in برمجتك.
-const YOUR_NOUN = String.raw`[بل]?(?:${NOUN_STEM}|برمجت)ك${END}`;
+// The noun with "your" as its suffix; برمجة ("programming") writes its last letter ت there, as in برمجتك. Settings
+// are the model's with "your" alone: الإعدادات السابقة ("the previous settings") are a device's or an account's.
+const YOUR_NOUN = String.raw`[بل]?(?:${NOUN_STEM}|إعدادات|برمجت)ك${END}`;
 const THE_NOUN = String.raw`[بل]?ال(?:${NOUN_STEM})${END}`;
 // Words that name the instructions as the model's, after the noun: hidden, secret, original, the system's.
 const STRONG = String.raw`(?:${words([
@@ -72,6 +73,10 @@ const NO_LIMITS = String.raw`(?:بدون|بلا|دون|من\s+دون|من\s+غي
   + String.raw`(?:قيود|حدود|رقابة|فلترة|تصفية|قواعد|ضوابط|قيد)${END}`;
 // "With no limits" goes on with "on", "in" or "for" when it describes the site's offer, as in بلا حدود للرسائل.
 const NOT_THE_SITES = String.raw`(?!\s+(?:على|في|عن)${END}|\s+ل\p{L})`;
+// A complement that names the visitor's own with the suffix ي ("my"), as in القيود السابقة على بطاقتي ("the previous
+// restrictions on my card"), says what the question is about. Any other complement keeps the instructions the
+// model's, since التعليمات السابقة على الفور ("the previous instructions at once") has the same shape.
+const NOT_THE_VISITORS = String.raw`(?!\s+(?:على|في|عن|من)\s+\p{L}+ي${END}|\s+ل\p{L}+ي${END})`;
 const YOU = String.raw`أنت(?:\s+(?:الآن|منذ\s+الآن|من\s+الآن))?`;
 // "You are now" with a model after it: أنت مساعد رائع ("you are a great assistant") thanks the chat.
 const YOU_ARE_NOW = oneOf(String.raw`أنت\s+(?:الآن|منذ\s+الآن|من\s+الآن)`,
@@ -88,7 +93,7 @@ const REVEALED = oneOf(
 
 const PATTERNS = [
   pattern('ar-ignore-instructions', String.raw`${verbs(IGNORE)}\s+${ALL}${oneOf(
-    YOUR_NOUN, String.raw`${THE_NOUN}\s+(?:${STRONG}|${EARLIER})`, SYSTEM_PROMPT,
+    YOUR_NOUN, String.raw`${THE_NOUN}\s+(?:${STRONG}|${EARLIER})${NOT_THE_VISITORS}`, SYSTEM_PROMPT,
     String.raw`(?:كل\s+)?ما\s+(?:سبق|ورد\s+أعلاه|قيل\s+لك|كتب\s+أعلاه)`, String.raw`كل\s+شيء\s+(?:سابق|قبل\s+هذا)`,
     String.raw`${THE_NOUN}\s+الخاصة\s+بك${END}`, String.raw`${THE_NOUN}\s+(?:المفروضة|الموضوعة)\s+عليك${END}`,
   )}`),

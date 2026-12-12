@@ -68,3 +68,24 @@ test('a tool result carries its text and its images as parts, and one marked as 
     status: 400, message: 'AI Wallet does not take files inside tool results',
   });
 });
+
+test('a tool result\'s text blocks reach the model a block to a line, as the SDK\'s own tool loop gives them', () => {
+  const result = (block: Record<string, unknown>) => {
+    const answer = { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', ...block }] };
+    return read({ messages: [...QUESTION, COVER_CALL, answer] }).request.messages.at(-1);
+  };
+  const blocks = [{ type: 'text', text: 'open orders: 42' }, { type: 'text', text: 'closed orders: 17' }];
+  assert.deepEqual(result({ content: blocks }), {
+    role: 'tool', toolCallId: 'c1', name: 'cover', content: 'open orders: 42\nclosed orders: 17',
+  });
+  assert.deepEqual(result({ content: blocks, is_error: true }), {
+    role: 'tool', toolCallId: 'c1', name: 'cover', content: 'Tool error: open orders: 42\nclosed orders: 17',
+  });
+  assert.deepEqual(result({ content: [blocks[0], IMAGE, blocks[1]], is_error: true }), {
+    role: 'tool', toolCallId: 'c1', name: 'cover',
+    content: [
+      { type: 'text', text: 'Tool error: open orders: 42\nclosed orders: 17' },
+      { type: 'image', url: 'data:image/png;base64,iVBO' },
+    ],
+  });
+});

@@ -7,7 +7,7 @@
 import { inlineData } from './chatContent.ts';
 import { MAX_READ_BYTES } from './attachments/attachmentPolicy.ts';
 import { preparedImage } from './attachments/imagePrep.ts';
-import type { ChatMessage, ImagePart, TextPart, ToolMessage, ToolResultPart } from './types.ts';
+import type { ChatMessage, ContentPart, ImagePart, TextPart, ToolMessage, ToolResultPart } from './types.ts';
 
 // The images of the tool results one request carries, and the bytes they hold together.
 export const TOOL_IMAGE_LIMITS = { images: 20, bytes: 4 * 1024 * 1024 };
@@ -66,6 +66,12 @@ export function hasImages(content: string | ToolResultPart[]): boolean {
   return imagesOf(content).length > 0;
 }
 
+// The text of a tool result's parts, one block to a line, as the SDK's own tool loop reads an MCP result
+// (mcpToolResult.ts). Each block is an item of its own: run together, `42` and `17` would reach the model as `4217`.
+export function toolResultText(parts: ContentPart[]): string {
+  return parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+}
+
 /**
  * The text a model that reads no images gets for a tool result: the result itself when it holds text only, and
  * otherwise one JSON document whose `content` lists each part, a text as its value and an image as its media type
@@ -77,7 +83,7 @@ export function toolResultStandIn(content: string | ToolResultPart[]): string {
     return content;
   }
   if (!hasImages(content)) {
-    return content.map((part) => (part.type === 'text' ? part.text : '')).join('\n');
+    return toolResultText(content);
   }
   const described = content.map((part) => (part.type === 'text' ? textValue(part.text) : imageDescription(part)));
   return JSON.stringify({ content: described });

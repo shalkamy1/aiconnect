@@ -17,6 +17,23 @@ npm start
 
 The page is at http://localhost:7107.
 
+## A chat on another site
+
+A site built in GoHighLevel, Webflow, Wix, Squarespace or Framer takes the script tag and `<aiconnect-chat>` as
+pasted code, and has no way to serve `/api/mcp` on its own domain. Run this server where you can, and point the
+chat at it with `mcp="https://tools.example.com/api/mcp"`. Name the site so the browser may read the tools:
+
+```bash
+ALLOWED_ORIGIN=https://mysite.example npm start
+```
+
+`ALLOWED_ORIGIN` takes several sites separated by commas, or `*` for any site. A preflight from an allowed site
+gets 204 with that site in `Access-Control-Allow-Origin`, the method POST, the request headers the preflight
+names, `Access-Control-Max-Age: 600`, and `mcp-session-id` exposed. The client of the MCP revision of 28 July
+2026 sends `mcp-method` and `mcp-name`, and an `Mcp-Param` header for each argument a tool marks, so the server
+allows the headers each preflight names. A request from any other origin gets 403, as the
+MCP specification asks. The page the server serves itself needs no allow list.
+
 ## Files
 
 | File | What it does |
@@ -24,5 +41,6 @@ The page is at http://localhost:7107.
 | `index.html` | The page, the script tag and the chat element with its system prompt, suggestions and tool labels |
 | `server.mjs` | Serves the page and the Streamable HTTP MCP server at `/api/mcp` |
 | `catalog.mjs` | The five books and the `search_books` tool |
+| `cors.mjs` | The answers to a browser on another origin, tested in `cors.test.mjs` |
 
 The [Web Components guide](https://tensorpass.app/docs/modules/web-components) lists every attribute of the chat.

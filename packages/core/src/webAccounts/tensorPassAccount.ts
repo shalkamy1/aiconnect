@@ -8,11 +8,13 @@
 // Every tab of the site shares the stored tokens, and a refresh token used twice ends the sign in, so a
 // renewal runs under a lock the tabs share and reads the store again first: another tab may have renewed.
 // It reads the store once more when the gateway answers, since a sign in saves without the lock.
+// A renewal the gateway limits, or one the page cannot send, keeps the credential and fails with its code.
 
+import type { WalletFailureCode } from '../failures.ts';
 import { WalletRequestError } from '../walletProvider.ts';
 import type { SignedOut, WebAccount, WebAccountContext } from './webAccount.ts';
 import { jsonOf, replyMessage, WEB_ACCOUNT_NAMES } from './webAccount.ts';
-import { bearerOf, webSession } from './openAiCompatibleSession.ts';
+import { bearerOf, unreachable, webSession } from './openAiCompatibleSession.ts';
 import type { HttpFetch } from './openAiCompatibleSession.ts';
 import { planAccess } from './tensorPassPlan.ts';
 import type { TensorPassCredential, WebAccountStore } from './webAccountStore.ts';
@@ -46,15 +48,23 @@ async function postForm(endpoint: TokenEndpoint, path: string, fields: Record<st
 }
 
 const SERVER_ERROR = 500;
+const TOO_MANY_REQUESTS = 429;
+
+// A sign in the gateway refuses has ended: the visitor signs in again. A gateway that fails is down, and one
+// that asks the page to slow down keeps the sign in, so the credential stays.
+function tokenFailureOf(status: number): WalletFailureCode {
+  if (status >= SERVER_ERROR) {
+    return 'provider_down';
+  }
+  return status === TOO_MANY_REQUESTS ? 'account_limit' : 'account_signed_out';
+}
 
 async function tokensOf(response: Response): Promise<TensorPassCredential> {
   const body = await jsonOf(response);
   const { access_token: accessToken, refresh_token: refreshToken, expires_in: expiresIn } = body;
   if (!response.ok || typeof accessToken !== 'string' || typeof refreshToken !== 'string') {
-    // A sign in the gateway refuses has ended: the visitor signs in again. A gateway that fails is down.
-    const code = response.status >= SERVER_ERROR ? 'provider_down' : 'account_signed_out';
     throw new WalletRequestError(`${NAME}: ${replyMessage(body, `the sign in answered ${response.status}`)}`,
-      response.status, undefined, code);
+      response.status, undefined, tokenFailureOf(response.status));
   }
   const seconds = typeof expiresIn === 'number' ? expiresIn : 0;
   return { account: 'tensorpass', accessToken, refreshToken, expiresAt: Date.now() + seconds * 1000 };
@@ -88,9 +98,15 @@ function renewer(endpoint: TokenEndpoint, store: WebAccountStore, onSignedOut: S
     if (!held || (held.accessToken !== stale && held.expiresAt - RENEW_BEFORE_MS > Date.now())) {
       return held;
     }
-    const response = await postForm(endpoint, '/oauth/token', {
-      grant_type: 'refresh_token', refresh_token: held.refreshToken,
-    });
+    let response: Response;
+    try {
+      response = await postForm(endpoint, '/oauth/token', {
+        grant_type: 'refresh_token', refresh_token: held.refreshToken,
+      });
+    } catch (failure) {
+      // A renewal the page could not send leaves the credential as it was, and fails as a chat call does.
+      throw unreachable(NAME, failure);
+    }
     if (response.status === 400 || response.status === 401) {
       if (replaced(store, held)) {
         return heldIn(store);

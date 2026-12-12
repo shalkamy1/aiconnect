@@ -108,6 +108,32 @@ test('TensorPass\'s sign in names the site key and trades the code with its veri
   });
 });
 
+test('a renewal the gateway limits keeps the credential and says the account is limited', async () => {
+  const { fetch } = played((call) => (call.url.endsWith('/oauth/token')
+    ? Response.json({ error: { message: 'slow down' } }, { status: 429 })
+    : chatStream()));
+  const store = new WebAccountStore(null);
+  store.save({ account: 'tensorpass', accessToken: 'tpp-1', refreshToken: 'tpr-1', expiresAt: Date.now() + 10_000 });
+  const session = tensorPassAccount({ ...PLAN, fetch }).session(store, () => assert.fail('signed out'));
+  await assert.rejects(session.chat({ messages: [{ role: 'user', content: 'Hello' }] }), {
+    status: 429, code: 'account_limit', message: 'TensorPass: slow down',
+  });
+  assert.equal(store.read()?.account === 'tensorpass' && store.read()?.refreshToken, 'tpr-1');
+});
+
+test('a renewal the page cannot send keeps the credential and says the gateway could not be reached', async () => {
+  const fetch: HttpFetch = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  const store = new WebAccountStore(null);
+  store.save({ account: 'tensorpass', accessToken: 'tpp-1', refreshToken: 'tpr-1', expiresAt: Date.now() + 10_000 });
+  const session = tensorPassAccount({ ...PLAN, fetch }).session(store, () => assert.fail('signed out'));
+  await assert.rejects(session.chat({ messages: [{ role: 'user', content: 'Hello' }] }), {
+    status: 502, code: 'provider_unreachable', message: 'TensorPass: Failed to fetch',
+  });
+  assert.equal(store.read()?.account === 'tensorpass' && store.read()?.refreshToken, 'tpr-1');
+});
+
 test('a TensorPass token near its end is renewed before the chat, which asks for the plan\'s level', async () => {
   const { fetch, calls } = played((call) => (call.url.endsWith('/oauth/token')
     ? Response.json({ access_token: 'tpp-2', refresh_token: 'tpr-2', expires_in: 900 })

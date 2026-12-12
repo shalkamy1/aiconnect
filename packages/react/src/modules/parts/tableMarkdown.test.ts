@@ -67,6 +67,14 @@ test('an escaped pipe and a pipe in a closed code span stay in their cell', () =
   assert.deepEqual(splitRow('| `a | ``b | c` |'), ['`a | ``b | c`']);
 });
 
+test('a code span that ends in a backslash closes, and the pipe after it ends its cell', () => {
+  // A backslash is no escape inside a code span, so a Windows folder keeps its column, as it does in a paragraph.
+  const block = table('| Folder | Command |\n|---|---|\n| `C:\\Users\\` | `npm ci` |');
+  assert.deepEqual(block.rows[0], [[{ kind: 'code', text: 'C:\\Users\\' }], [{ kind: 'code', text: 'npm ci' }]]);
+  // An escaped backtick outside a span still opens none.
+  assert.deepEqual(splitRow('| \\`a | b` |'), ['\\`a', 'b`']);
+});
+
 test('a table needs a delimiter row of as many cells, and CRLF line ends read as LF', () => {
   assert.deepEqual(answerBlocks('| A | B |\n|---|\n| 1 | 2 |').map((block) => block.kind), ['paragraph']);
   assert.deepEqual(answerBlocks('| A |\n| - |\n| 1 |').map((block) => block.kind), ['table']);

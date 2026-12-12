@@ -11,6 +11,7 @@ import type {
   ToolResultPart, Usage,
 } from '../types.ts';
 import { toolError } from '../toolError.ts';
+import { toolResultText } from '../toolResults.ts';
 import type { WalletRequestError } from '../walletProvider.ts';
 import type { EventWriter } from './eventStream.ts';
 import type { WalletAnswer } from './walletAnswer.ts';
@@ -122,7 +123,7 @@ function failedResult(result: string | ToolResultPart[]): string | ToolResultPar
   if (typeof result === 'string') {
     return toolError(result);
   }
-  return [{ type: 'text', text: toolError(textOf(result)) }, ...result.filter((part) => part.type === 'image')];
+  return [{ type: 'text', text: toolError(toolResultText(result)) }, ...result.filter((part) => part.type === 'image')];
 }
 
 // A user turn carries the results of the previous tool calls first, then what the user wrote.

@@ -27,14 +27,15 @@ const DELIMITER_CELL = /^(:)?-+(:)?$/;
 // What a delimiter row that has not fully arrived holds: pipes, colons, dashes and spaces, and a pipe.
 const DELIMITER_CHARACTERS = /^[ \t|:-]+$/;
 
-// The start index of each run of backticks, by the run's length. A backslash escapes the character after it.
+// The start index of each run of backticks, by the run's length: the runs that may close a code span. A
+// backslash is a character like any other inside a code span, as CommonMark reads it, so `C:\Users\` closes
+// with the backtick after its last backslash. A backslash outside a span is read by splitRow, which keeps an
+// escaped backtick from opening one.
 function backtickRuns(text: string): Map<number, number[]> {
   const runs = new Map<number, number[]>();
   let at = 0;
   while (at < text.length) {
-    if (text[at] === '\\') {
-      at += 2;
-    } else if (text[at] === '\x60') {
+    if (text[at] === '\x60') {
       let end = at;
       while (text[end] === '\x60') {
         end += 1;

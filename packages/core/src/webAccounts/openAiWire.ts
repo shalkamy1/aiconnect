@@ -11,6 +11,7 @@ import type {
   ToolDefinition, ToolMessage, Usage,
 } from '../types.ts';
 import { parseToolArguments } from '../toolArguments.ts';
+import { toolResultText } from '../toolResults.ts';
 
 // The name OpenAI requires on a JSON schema, for a site that gave its schema none.
 const SCHEMA_NAME = 'answer';
@@ -60,9 +61,7 @@ function wireContent(content: string | ContentPart[]) {
 
 function wireMessage(message: ChatMessage): Record<string, unknown> {
   if (message.role === 'tool') {
-    const content = typeof message.content === 'string'
-      ? message.content
-      : message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+    const content = typeof message.content === 'string' ? message.content : toolResultText(message.content);
     return { role: 'tool', tool_call_id: message.toolCallId, content };
   }
   if (message.role === 'assistant' && message.toolCalls?.length) {
