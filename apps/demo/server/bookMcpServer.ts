@@ -1,5 +1,6 @@
 // The bookshop's catalog as an MCP server at /api/mcp, the way a real site serves its tools: the
-// Web Components page reads them through its `mcp` attribute. It answers statelessly over
+// Web Components page reads them through its `mcp` attribute. Beside the search, it serves each book's cover as an
+// image, which reaches a visitor's model that reads images. It answers statelessly over
 // Streamable HTTP, one server and transport per request, and only to POST.
 // The transport reads the body so malformed JSON gets a JSON-RPC parse error.
 
@@ -8,14 +9,18 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { BOOK_TOOLS, SEARCH_BOOKS, searchBooks } from '../src/bookCatalog.ts';
+import { BOOK_COVER, bookCover, COVER_TOOL } from './bookCover.ts';
 
 function bookServer(): Server {
   const server = new Server({ name: 'bookshop', version: '0.1.0' }, { capabilities: { tools: {} } });
-  // The SDK's ToolDefinition carries no MCP annotations. readOnlyHint tells an MCP client that the search only
+  // The SDK's ToolDefinition carries no MCP annotations. readOnlyHint tells an MCP client that each tool only
   // reads the catalog, so the client may run it without asking the visitor first.
-  const tools = BOOK_TOOLS.map((tool) => ({ ...tool, annotations: { readOnlyHint: tool.name === SEARCH_BOOKS } }));
+  const tools = [...BOOK_TOOLS, COVER_TOOL].map((tool) => ({ ...tool, annotations: { readOnlyHint: true } }));
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    if (params.name === BOOK_COVER) {
+      return bookCover(params.arguments ?? {});
+    }
     if (params.name !== SEARCH_BOOKS) {
       return { isError: true, content: [{ type: 'text', text: `Unknown tool ${params.name}` }] };
     }

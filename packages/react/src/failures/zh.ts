@@ -34,6 +34,7 @@ export const zhFailures: FailureMessages = {
     wallet_error: '{wallet} 无法回答。请稍后再试。',
     dictation_unavailable: '{account} 不支持听写。请输入你的问题，或在 {wallet} 中选择支持听写的账户。',
     site_tools_failed: '这个网站的工具没有响应。请稍后再试。',
+    tool_images_unsupported: '{account} 无法查看这个网站的工具返回的图片。请在 {wallet} 中选择能读取图片的模型，然后再试一次。',
   },
   local: {
     approval_needed: 'TensorPass 需要你批准这个网站。请点按 TensorPass 的通知进行批准。',
@@ -50,6 +51,7 @@ export const zhFailures: FailureMessages = {
     model_unavailable: '{account} 不提供此网站使用的模型。请连接其他账户，或稍后再试。',
     provider_refused: '{account} 无法回答这个问题。请稍后再试。',
     dictation_unavailable: '{account} 不支持听写。请改为输入你的问题。',
+    tool_images_unsupported: '{account} 无法查看这个网站的工具返回的图片。请提一个不需要图片的问题。',
   },
   generic: '出了点问题。请稍后再试。',
 };

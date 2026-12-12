@@ -1,7 +1,7 @@
-// The props every interface module shares: what the visitor's AI is told, the site's tools, the copy
-// the site sets for its own voice, the guards it tunes, the files and voice it takes, how the site draws
-// its tool results, the site's own line and the TensorPass credit under the question box, and the handle
-// its own controls ask through. The modules that float over the page add how they open.
+// The props every interface module shares: what the visitor's AI is told, the site's tools and whether their images
+// reach the model, the copy the site sets for its own voice, the guards it tunes, the files and voice it takes, how
+// the site draws its tool results, the site's own line and the TensorPass credit under the question box, and the
+// handle its own controls ask through. The modules that float over the page add how they open.
 
 import type { ReactNode, Ref } from 'react';
 import type { GuardPolicy, ToolSource } from '@tensorpass/aiconnect';
@@ -43,6 +43,11 @@ export interface AiModuleProps {
   // and addresses its answers may give, the tools it shows, its safe answer. The guards run with their
   // defaults without it.
   guards?: GuardPolicy;
+  // Whether the images the site's tools return reach a model that reads them, as images in the tool result. On by
+  // default; `false` gives the model a text stand in for each image, its media type and size. The guards read text
+  // only, so an image from a third party MCP server could hold instructions no guard sees: a site whose tools
+  // return images it does not control turns them off.
+  toolImages?: boolean;
   // The files and the voice the visitor may add to a question: images, PDFs and text files dropped, pasted
   // or attached, and dictation into the question field. Leave it out to keep the question box text only;
   // `{}` turns on every kind with the default caps.
@@ -60,6 +65,11 @@ export interface AiModuleProps {
   // A name for the module's actions in the site's click analytics: the install and connect buttons, the
   // send button and the suggestions carry `data-analytics` with it, such as `chat-install` or `chat-send`.
   analytics?: string;
+  // A name to keep the conversation under for the rest of the tab's visit, so the next page of the site takes it
+  // back where the visitor left it, and a module that floats opens again where it leaves the page usable. Chats with
+  // the same name on different pages share their conversation; the chats of one page each take their own. Read once,
+  // as the module starts. New chat forgets it. Left out, the conversation ends with the page.
+  persist?: string;
   // Receives the module's handle, for a field or a button of the site's own that sends the module a
   // question, such as an ask bar in the page's opening that opens the side panel.
   ref?: Ref<AiModuleHandle>;
@@ -71,7 +81,9 @@ export interface AiOverlayProps {
   open?: boolean;
   // Whether the module starts open, when the module keeps the state itself.
   defaultOpen?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  // Called as the module opens or closes. `restored` is true when a module kept under `persist` opens again on the
+  // next page because the visitor left it open, rather than because the visitor opened it here.
+  onOpenChange?: (open: boolean, change: { restored: boolean }) => void;
   // Hides the module's own button, for a site that opens the module from a button of its own.
   hideLauncher?: boolean;
   // The text of the module's own button.

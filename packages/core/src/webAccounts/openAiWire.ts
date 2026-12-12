@@ -2,11 +2,13 @@
 // body, and the streamed chunks gathered back into one answer, its tool calls rebuilt from their deltas, matched
 // by their index or, from a provider that numbers none, by their id, and their arguments read by the parser the
 // wire protocols share.
-// OpenRouter and TensorPass's plan gateway both answer in it.
+// OpenRouter and TensorPass's plan gateway both answer in it. A tool message holds text only in OpenAI's protocol, so
+// the text of a tool result that holds images stays in its tool message, and its images follow the run of tool
+// messages in one user message, each result's images under a line naming its call.
 
 import type {
   ChatMessage, ChatRequest, ChatResponse, ContentPart, FinishReason, ResponseFormat, ToolCall, ToolChoice,
-  ToolDefinition, Usage,
+  ToolDefinition, ToolMessage, Usage,
 } from '../types.ts';
 import { parseToolArguments } from '../toolArguments.ts';
 
@@ -58,7 +60,10 @@ function wireContent(content: string | ContentPart[]) {
 
 function wireMessage(message: ChatMessage): Record<string, unknown> {
   if (message.role === 'tool') {
-    return { role: 'tool', tool_call_id: message.toolCallId, content: message.content };
+    const content = typeof message.content === 'string'
+      ? message.content
+      : message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+    return { role: 'tool', tool_call_id: message.toolCallId, content };
   }
   if (message.role === 'assistant' && message.toolCalls?.length) {
     return {
@@ -72,6 +77,40 @@ function wireMessage(message: ChatMessage): Record<string, unknown> {
     };
   }
   return { role: message.role, content: wireContent(message.content) };
+}
+
+// The images of a run of tool results, as the user message that follows it, or null for a run without images.
+function toolImagesMessage(results: ToolMessage[]): Record<string, unknown> | null {
+  const parts = results.flatMap(({ name, toolCallId, content }) => {
+    const images = typeof content === 'string' ? [] : content.filter((part) => part.type === 'image');
+    return images.length
+      ? [{ type: 'text', text: `The images the tool ${name} returned (${toolCallId}):` }, ...images.map(wirePart)]
+      : [];
+  });
+  return parts.length ? { role: 'user', content: parts } : null;
+}
+
+// The messages as the body writes them, each run of tool messages followed by the images of its results.
+function wireMessages(messages: ChatMessage[]): Record<string, unknown>[] {
+  const written: Record<string, unknown>[] = [];
+  let run: ToolMessage[] = [];
+  const endRun = () => {
+    const images = toolImagesMessage(run);
+    if (images) {
+      written.push(images);
+    }
+    run = [];
+  };
+  for (const message of messages) {
+    if (message.role === 'tool') {
+      run.push(message);
+    } else {
+      endRun();
+    }
+    written.push(wireMessage(message));
+  }
+  endRun();
+  return written;
 }
 
 function wireTool(tool: ToolDefinition): Record<string, unknown> {
@@ -101,7 +140,7 @@ export function requestBody(model: string, request: ChatRequest): Record<string,
     model,
     stream: true,
     stream_options: { include_usage: true },
-    messages: request.messages.map(wireMessage),
+    messages: wireMessages(request.messages),
     tools: request.tools?.length ? request.tools.map(wireTool) : undefined,
     tool_choice: wireToolChoice(options.toolChoice),
     response_format: wireResponseFormat(options.responseFormat),

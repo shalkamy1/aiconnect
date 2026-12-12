@@ -33,6 +33,9 @@ export interface FilePart {
 
 export type ContentPart = TextPart | ImagePart | FilePart;
 
+// A part of a tool's result: its text, and the images it gives a model that reads them.
+export type ToolResultPart = TextPart | ImagePart;
+
 export interface SystemMessage {
   role: 'system';
   content: string;
@@ -49,11 +52,12 @@ export interface AssistantMessage {
   toolCalls?: ToolCall[];
 }
 
+// A tool's result. It holds parts only when it carries an image, and text otherwise. `textOf` reads its text.
 export interface ToolMessage {
   role: 'tool';
   toolCallId: string;
   name: string;
-  content: string;
+  content: string | ToolResultPart[];
 }
 
 export type ChatMessage = SystemMessage | UserMessage | AssistantMessage | ToolMessage;
@@ -147,15 +151,26 @@ export type DictationMode = 'live' | 'file' | 'none';
 
 // What a site sees of the wallet: whether it may use the visitor's AI, and then which account
 // answers it, on which model, what that model reads and how the account transcribes a voice. A
-// wallet older than attachments leaves `reads` and `dictation` out.
+// wallet older than attachments leaves `reads` and `dictation` out. `toolImages` says the wallet takes images
+// inside a tool message; a wallet older than them leaves it out and refuses a chat whose tool message holds parts.
 export type WalletLink =
   | { connected: false }
-  | { connected: true; providerName: string; model?: string; reads?: ReadableParts; dictation?: DictationMode };
+  | {
+    connected: true;
+    providerName: string;
+    model?: string;
+    reads?: ReadableParts;
+    dictation?: DictationMode;
+    toolImages?: boolean;
+  };
 
 // What a tool call receives besides its arguments. `signal` aborts when the visitor stops the answer: a
-// source that passes it to its request cancels the call, and the conversation stops waiting either way.
+// source that passes it to its request cancels the call, and the conversation stops waiting either way. `images`
+// says the model reads images in a tool result: a source may then answer with image parts, which reach the model.
+// Without it, the conversation gives the model a text stand in for each image a source returns.
 export interface ToolCallOptions {
   signal?: AbortSignal;
+  images?: boolean;
 }
 
 // What a reading of the tool catalog receives. `signal` aborts when the visitor stops the answer while the
@@ -167,5 +182,5 @@ export interface ToolListOptions {
 
 export interface ToolSource {
   listTools(options?: ToolListOptions): Promise<ToolDefinition[]>;
-  callTool(name: string, args: Record<string, unknown>, options?: ToolCallOptions): Promise<string>;
+  callTool(name: string, args: Record<string, unknown>, options?: ToolCallOptions): Promise<string | ToolResultPart[]>;
 }

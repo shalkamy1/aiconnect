@@ -36,6 +36,6 @@ gh release create v<version> --verify-tag --title v<version> --notes-file releas
 
 When the changelog has no section for the version, that job fails and npm keeps the packages. Publish the entry, then rerun the failed job from the workflow run's page, or run the two commands above from a clone with `gh` signed in.
 
-The same tag runs `mcp-registry.yml`, which publishes `io.github.tensorpass/aiconnect-docs` and `io.github.tensorpass/tensorpass-account` to the MCP Registry under the tag's version.
+The same tag runs `mcp-registry.yml`, which publishes `io.github.tensorpass/aiconnect-docs` and `io.github.tensorpass/tensorpass-account` to the MCP Registry under the tag's version. `scripts/publish-mcp-records.sh` skips a record the registry already lists at that version, so pushing the tag again to rerun the npm publish also ends green.
 
 Version 0.1.0 was first published manually. Version 0.1.1 adds repository metadata and the automated release setup; provenance applies to versions published through the workflow.

@@ -2,7 +2,7 @@
 // the code it sends back for a credential, the chat session that credential opens, and how the
 // credential is given up at sign out.
 
-import type { ProviderSession } from '../types.ts';
+import type { ProviderSession, ReadableParts } from '../types.ts';
 import type { HttpFetch } from './openAiCompatibleSession.ts';
 import type { PlanAccess } from './tensorPassPlan.ts';
 import type { WebAccountId, WebAccountStore, WebCredential } from './webAccountStore.ts';
@@ -37,6 +37,11 @@ export interface WebAccount {
   session(store: WebAccountStore, onSignedOut: SignedOut): ProviderSession;
   // The plan of an account that sells one, TensorPass's, for the chat's offer to subscribe.
   plan?(store: WebAccountStore, onSignedOut: SignedOut): PlanAccess;
+  // What the account's model reads besides text, for an account whose provider publishes it: OpenRouter's.
+  reads?(): Promise<ReadableParts>;
+  // The page's request carries the images of tool results, as a user message after the tool messages
+  // (openAiWire.ts), to an account that takes them: OpenRouter's.
+  toolImages?: boolean;
   revoke(credential: WebCredential): Promise<void>;
   // Where the visitor deletes a credential that `revoke` cannot end, for an account whose credential keeps
   // working after the sign out.

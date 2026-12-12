@@ -1,6 +1,7 @@
 // The rows of chips a chat shows: the files of the question being written, above the field, each with its
 // remove button and, on a model that does not read it, a note; and the files of a question sent, beside it,
-// whose images open in the lightbox.
+// whose images open in the lightbox. A file of a conversation taken back from an earlier page has no data left,
+// so its chip shows its name and size with no preview.
 
 import { useState } from 'react';
 import { readsAttachment } from '@tensorpass/aiconnect/attachments';
@@ -50,17 +51,17 @@ export interface QuestionAttachmentsProps {
 
 export function QuestionAttachments({ attachments }: QuestionAttachmentsProps) {
   const [open, setOpen] = useState<number | null>(null);
-  const images = attachments.filter((item) => item.kind === 'image')
+  const images = attachments.filter((item) => item.kind === 'image' && item.part.url)
     .map((item) => ({ url: item.part.url, name: item.name }));
   return (
     <>
       <ul className="aic-chips aic-question-chips">
         {attachments.map((item, index) => {
-          const image = images.findIndex((entry) => entry.url === item.part.url);
+          const image = item.part.url ? images.findIndex((entry) => entry.url === item.part.url) : -1;
           return (
             <AttachmentChip key={`${item.name}-${index}`} name={item.name} size={item.size} kind={item.kind}
               preview={item.kind === 'image' ? item.part.url : undefined}
-              onOpen={item.kind === 'image' ? () => setOpen(image) : undefined} />
+              onOpen={image === -1 ? undefined : () => setOpen(image)} />
           );
         })}
       </ul>

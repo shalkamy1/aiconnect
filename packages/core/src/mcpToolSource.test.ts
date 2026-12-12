@@ -383,6 +383,17 @@ test('a result that is not text still tells the model what the tool returned', a
     toolError('{"content":[{"type":"resource_link","name":"Help","uri":"https://shop.example/help"}]}'));
 });
 
+test('a cover reaches a model that reads images as an image part, and its error stays text', async (context) => {
+  const source = new McpToolSource(await listening(serverWithRichResults(), context));
+  assert.deepEqual(await source.callTool('cover', {}, { images: true }), [
+    { type: 'image', url: 'data:image/png;base64,aGk=' },
+  ]);
+  assert.equal(await source.callTool('manual', {}, { images: true }),
+    '{"content":[{"type":"resource_link","name":"Assembly manual","uri":"https://shop.example/manual.pdf"}]}');
+  assert.equal(await source.callTool('order', {}, { images: true }),
+    toolError('{"content":[{"type":"resource_link","name":"Help","uri":"https://shop.example/help"}]}'));
+});
+
 // The model asks for the manual, then answers with its link: the guard allows the address the resource link gave.
 test('an answer may link to the address of a resource link the tool returned', async (context) => {
   const source = new McpToolSource(await listening(serverWithRichResults(), context));

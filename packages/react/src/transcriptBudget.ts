@@ -7,8 +7,8 @@ import type { ChatMessage, ContentPart, UserMessage } from '@tensorpass/aiconnec
 
 export const REQUEST_BUDGET = 7_500_000;
 
-function requestSize(messages: ChatMessage[]): number {
-  return JSON.stringify(messages).length;
+function messageSize(message: ChatMessage): number {
+  return JSON.stringify(message).length;
 }
 
 function note(part: ContentPart): ContentPart {
@@ -22,18 +22,30 @@ function note(part: ContentPart): ContentPart {
   }
 }
 
-function withoutAttachments(message: UserMessage): UserMessage {
+// The visitor's message with each attached file in place of a note naming it.
+export function withoutAttachments(message: UserMessage): UserMessage {
   return typeof message.content === 'string' ? message : { ...message, content: message.content.map(note) };
 }
 
 // The messages with the attachments of the oldest questions replaced by notes until the request fits. The
-// last message, the question being asked, keeps its own.
+// last message, the question being asked, keeps its own. Each message is measured once and the request's size is
+// kept as the sum, the brackets and commas included, so it is the length of the whole request in JSON: measured
+// whole after each message, a long conversation with photos was read again for each of its messages, some
+// hundreds of milliseconds on the page's thread at every question.
 export function withinRequestBudget(messages: ChatMessage[], budget = REQUEST_BUDGET): ChatMessage[] {
+  const sizes = messages.map(messageSize);
+  let size = sizes.reduce((sum, each) => sum + each, 0) + Math.max(messages.length - 1, 0) + 2;
   let fitted = messages;
-  for (let index = 0; index < fitted.length - 1 && requestSize(fitted) > budget; index += 1) {
+  for (let index = 0; index < fitted.length - 1 && size > budget; index += 1) {
     const message = fitted[index];
     if (message.role === 'user' && typeof message.content !== 'string') {
-      fitted = fitted.with(index, withoutAttachments(message));
+      const noted = withoutAttachments(message);
+      size += messageSize(noted) - sizes[index];
+      // The array is copied once, at the first note, so a conversation that fits comes back as it was.
+      if (fitted === messages) {
+        fitted = messages.slice();
+      }
+      fitted[index] = noted;
     }
   }
   return fitted;

@@ -3,7 +3,7 @@ name: aiconnect-integrate
 description: Add AI Connect to a website so its AI features run on each visitor's own AI plan (ChatGPT, Claude, Gemini and others) through the AI Wallet browser extension or the TensorPass app, or on the visitor's OpenRouter or TensorPass account without them, with no API key on the server and no inference bill. Sets up the site's public TensorPass site key through the account MCP server at plan.tensorpass.app. Use when adding an AI chat, an AI mode or an assistant to a React, Next.js or plain JavaScript site with AI Connect, when moving a site that already uses the OpenAI SDK, the Anthropic SDK, Google Gen AI, the Vercel AI SDK, LangChain, LlamaIndex or Mastra onto the visitor's own AI, or when the user mentions AI Connect, AI Wallet, AiConnectProvider, AiChatPanel, AiChatPopup, AiChatInline, AiChatPage, AiSearch, aiconnect-chat, useAiChat, McpToolSource or aiconnect.fetch.
 metadata:
   author: TensorPass
-  version: "0.4.17"
+  version: "0.4.18"
 ---
 
 # Add AI Connect to a site
@@ -143,6 +143,17 @@ Read the project's `package.json`. If it depends on `openai`, `@anthropic-ai/sdk
 
 7. Match the modules and the connect window to the site's design system with the `--aic-*` CSS tokens (light, dark and right to left). See `/docs/guides/theming`.
 
+8. If the site sends a Content-Security-Policy, add to its `connect-src` every address the page calls: the MCP server (`'self'` when it runs on the site's origin), `https://openrouter.ai` and `https://plan.tensorpass.app` when the site offers the web accounts, and the TensorPass app, which Use TensorPass reaches on an Android phone's loopback. Import the app's sources from the SDK (0.1.21 or later), so the policy follows the SDK if its ports change:
+
+   ```ts
+   import { LOCAL_CONNECT_SOURCES } from '@tensorpass/aiconnect/local-connection';
+
+   const connectSources = ["'self'", 'https://openrouter.ai', 'https://plan.tensorpass.app', ...LOCAL_CONNECT_SOURCES];
+   const connectSrc = `connect-src ${connectSources.join(' ')}`;
+   ```
+
+   The module holds no browser code, so `next.config.ts`, a `.mjs` config and a server middleware import it. A policy written in a Caddyfile or an nginx configuration takes the line `npx @tensorpass/aiconnect local-sources` prints. Each port is listed alone: a wildcard such as `ws://127.0.0.1:*` would let the page reach every service on the phone's loopback.
+
 ## Sites that already use an AI SDK
 
 `AiConnect` exposes `fetch`, a function the AI SDKs accept in their options. It answers the SDK's requests through the visitor's wallet, in the SDK's own protocol, streamed or whole, so the SDK's tool loop, structured output and errors keep working. The wallet ignores the model the code names and the API key, which `sdkOptions` sets to the placeholder `aiwallet`.
@@ -205,3 +216,4 @@ For an interface of its own, use the client directly: `client.subscribe(listener
 2. Open the module, click Connect AI Wallet, and approve the site in the wallet's window.
 3. Ask a question: the answer streams from the account the wallet chose for the site, the module names that account, and each tool call shows a row that turns to a check once its result is back.
 4. With an AI SDK, check the browser's network panel: no request goes to the SDK's provider, and the wallet's side panel shows the site answering.
+5. With a Content-Security-Policy, sign in with OpenRouter and ask a question: the browser's console reports no `connect-src` violation. On an Android phone, Use TensorPass comes back connected from the app.

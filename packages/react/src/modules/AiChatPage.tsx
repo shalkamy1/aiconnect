@@ -19,7 +19,7 @@ export function AiChatPage({ ref, ...props }: AiChatPageProps) {
   const chat = useModuleChat(props);
   const {
     open, show, close, toggle, layerRef, fieldRef, launcherRef, titleId, layerId,
-  } = useOverlay(props, 'always');
+  } = useOverlay(props, 'always', { persist: props.persist, restored: chat.restored });
   useModuleHandle(ref, chat.ask, show);
   // The connect window opens over the page mode and keeps the focus while it is open.
   useFocusTrap(layerRef, open && !isPickerOpen);

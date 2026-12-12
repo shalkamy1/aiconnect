@@ -47,6 +47,8 @@ export const frFailures: FailureMessages = {
     dictation_unavailable: '{account} ne prend pas la dictée. Tapez votre question, ou choisissez dans {wallet} un '
       + 'compte qui la prend.',
     site_tools_failed: 'Les outils de ce site ne répondent pas. Réessayez dans un instant.',
+    tool_images_unsupported: '{account} ne peut pas voir les images renvoyées par les outils de ce site. Dans '
+      + '{wallet}, choisissez un modèle qui lit les images, puis réessayez.',
   },
   local: {
     approval_needed: 'TensorPass attend votre accord pour ce site. Touchez la notification de TensorPass pour '
@@ -68,6 +70,8 @@ export const frFailures: FailureMessages = {
       + 'réessayez plus tard.',
     provider_refused: '{account} n\'a pas pu répondre à cette question. Réessayez dans un instant.',
     dictation_unavailable: '{account} ne prend pas la dictée. Tapez plutôt votre question.',
+    tool_images_unsupported: '{account} ne peut pas voir les images renvoyées par les outils de ce site. Posez '
+      + 'une question qui n\'en a pas besoin.',
   },
   generic: 'Une erreur est survenue. Réessayez dans un instant.',
 };

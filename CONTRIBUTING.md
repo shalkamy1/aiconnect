@@ -65,13 +65,39 @@ Conventions the existing code keeps, which a pull request should keep too:
 4. The public surface of a package is what its `src/index.ts` exports. A change to it needs the matching change in the reference docs, which a maintainer makes on the website.
 5. A text a visitor reads exists in English, French, Hebrew, Arabic and simplified Chinese. The messages of the connect window and of the modules live in `packages/react/src`.
 
+## Report a bug
+
+Use the bug form. A report is read when it carries four things:
+
+1. The package version and the commit of main you checked it on. Check the bug on the latest release or on main first.
+2. A reproduction anyone can run: a script that runs from the repository root with Node.js 26, a test that fails on main, or numbered steps on a public page or on the demo.
+3. What you expected, and where the docs, a specification or the provider's API says so.
+4. What happened, pasted from your own run: the printed result, the error with its stack, the browser console, the request body or a screenshot.
+
+Search the open and closed issues and pull requests before you file, and link the related ones. A few lines of script with the output they printed are enough. A cause you describe without a run behind it gets the label `needs reproduction`.
+
+A report that misses one of the four gets the label `needs reproduction` and a comment that names what is missing. It closes after 7 days without an answer, and it opens again when the missing part arrives. A report of the same bug as an open issue is closed as a duplicate with a link to the first one.
+
+## Propose a feature
+
+Use the feature form, and wait for a maintainer to accept the proposal before you write the code. An accepted issue carries the label `accepted`. A proposal names the site or the product that needs it, the code a site would write and what you checked in the docs and the code.
+
+Three kinds of request go elsewhere. An AI provider the wallet should hold goes to https://tensorpass.app/connectors/propose. A change to AI Wallet goes in an issue that describes what a site needs from the wallet, since the wallet's code is in its own repository. A correction to https://tensorpass.app/docs names the page and quotes the sentence.
+
 ## Send a pull request
 
-1. Open an issue first for a change of behaviour or a new feature, so the direction is agreed before the code.
-2. Work on a branch of your fork, with one subject per pull request.
-3. Write tests for the rule you add or change.
-4. Run the commands of the table above. The same job runs on every pull request and must pass.
-5. Describe what changed and why in the pull request, in your own words.
+1. Link the issue the pull request answers. A change of behaviour or a new feature needs an issue a maintainer accepted first. A typo, a broken link or a test that only adds coverage needs no issue.
+2. Check that no open pull request answers the same issue. When one does, review it or comment there. The first complete pull request for an issue is the one reviewed, and a later one is closed unless it says what it does better. When the author of the issue wrote that they would send the pull request, leave it to them for 3 days.
+3. Work on a branch of your fork, with one subject per pull request.
+4. Add a test beside the file it tests that fails on main and passes with your change. Paste the line it prints on main in the pull request.
+5. Run the five commands of the table above, the way the continuous integration job runs them, and tick them in the pull request. A box you tick is a command you ran in full.
+6. Describe what changed and why, in your own words.
+7. Say whether an AI tool wrote part of the code, the tests or the description, and which tool. Either answer is welcome. You remain the author: read every line you send and be ready to explain it in review.
+8. Tick the licence box.
+
+Keep 3 pull requests open at most. A fourth waits with the label `queued` until one of the first three is merged or closed.
+
+A pull request that misses one of the eight points above gets the label `needs work` and a comment that names what is missing. It closes after 14 days without a change. A pull request for a feature nobody accepted, or one that bundles several subjects, is closed with a comment that points to the issue to open first.
 
 A maintainer reviews the pull request and runs the wallet's end to end tests when the change touches the wallet protocol.
 

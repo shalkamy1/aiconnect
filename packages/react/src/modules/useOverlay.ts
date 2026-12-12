@@ -2,7 +2,8 @@
 // the module; Escape to close, which the connect window takes first while it is open; the page held
 // behind the module while it covers the screen (pageLock.ts); focus moved into the module on open and
 // back to the module's button on close. useFocusTrap.ts keeps the focus inside the full page mode while it
-// is open.
+// is open. A module whose conversation is kept under a `persist` name keeps whether it is open beside it, and
+// opens again on the next page where it leaves that page usable.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
@@ -10,6 +11,7 @@ import { useAiConnect } from '../AiConnectProvider.tsx';
 import { COVERS_SCREEN, pointsByTouch, useMediaQuery } from './mediaQuery.ts';
 import { isImeKey } from './inputMethod.ts';
 import { useCoveringLayer } from './pageLock.ts';
+import { keepOpen, reopens } from '../savedConversation.ts';
 import type { AiOverlayProps } from './types.ts';
 
 // When a module covers the screen: the full page mode always, the panel and the popup on a phone, where
@@ -22,13 +24,42 @@ export interface OverlayRefs {
   launcherRef: RefObject<HTMLButtonElement | null>;
 }
 
-function useOpenState({ open, defaultOpen = false, onOpenChange }: AiOverlayProps) {
+// The conversation a module keeps under its `persist` name, and whether this page took it back.
+export interface KeptOpen {
+  persist?: string;
+  restored: boolean;
+}
+
+function useOpenState({ open, defaultOpen = false, onOpenChange }: AiOverlayProps, persist?: string) {
   const [own, setOwn] = useState(defaultOpen);
-  const setOpen = useCallback((next: boolean) => {
+  // `restored` marks the opening of a module the visitor left open on the page before, which the visitor did not ask
+  // for on this page.
+  const setOpen = useCallback((next: boolean, restored = false) => {
     setOwn(next);
-    onOpenChange?.(next);
-  }, [onOpenChange]);
+    onOpenChange?.(next, { restored });
+    if (persist) {
+      keepOpen(persist, next);
+    }
+  }, [onOpenChange, persist]);
   return [open ?? own, setOpen] as const;
+}
+
+// Opens the module again once the page took back a conversation the visitor left open, where the module leaves
+// the page usable. The panel and the popup on a phone, and the full page mode anywhere, would cover the page the
+// visitor just opened, so they stay closed there, the conversation kept for when the visitor opens them. It
+// happens once: a rotation later leaves the module as the visitor has it.
+function useReopen({ persist, restored }: KeptOpen, covers: boolean,
+  setOpen: (open: boolean, restored: boolean) => void) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (!restored || done.current) {
+      return;
+    }
+    done.current = true;
+    if (persist && reopens(persist, covers)) {
+      setOpen(true, true);
+    }
+  }, [restored, persist, covers, setOpen]);
 }
 
 function useEscape(open: boolean, close: () => void) {
@@ -68,8 +99,8 @@ function useFocusOnOpen(open: boolean, { layerRef, fieldRef, launcherRef }: Over
   }, [open, layerRef, fieldRef, launcherRef]);
 }
 
-export function useOverlay(props: AiOverlayProps, cover: OverlayCover) {
-  const [open, setOpen] = useOpenState(props);
+export function useOverlay(props: AiOverlayProps, cover: OverlayCover, kept: KeptOpen = { restored: false }) {
+  const [open, setOpen] = useOpenState(props, kept.persist);
   const layerRef = useRef<HTMLElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -81,7 +112,9 @@ export function useOverlay(props: AiOverlayProps, cover: OverlayCover) {
   useEscape(open, close);
   // The page is held before the focus moves, so the position the lock gives back is the visitor's.
   const phone = useMediaQuery(COVERS_SCREEN);
-  useCoveringLayer(layerRef, open && (cover === 'always' || phone));
+  const covers = cover === 'always' || phone;
+  useCoveringLayer(layerRef, open && covers);
+  useReopen(kept, covers, setOpen);
   useFocusOnOpen(open, { layerRef, fieldRef, launcherRef });
   return { open, show, close, toggle, layerRef, fieldRef, launcherRef, titleId, layerId };
 }

@@ -1,7 +1,8 @@
 // The step a visitor without the wallet sees, in the connect window and in the modules: the words and the links
 // for the route the client read for this device. A computer adds the wallet to its browser; Safari on an
-// iPhone gets the AI Wallet app; another iPhone browser opens the page again in Safari or in the app; Chrome
-// and the other Chromium browsers of Android use the TensorPass app, whose button runs the client's hand over.
+// iPhone gets the AI Wallet app, and on an iPad presenting as a Mac the app's browser too; another iPhone browser
+// opens the page again in Safari or in the app; Chrome and the other Chromium browsers of Android use the
+// TensorPass app, whose button runs the client's hand over.
 // When such a browser blocks the site from apps on the phone (`AiConnect.localAccess`), the step tells the
 // visitor how to allow it in place of a button that cannot connect, and before the browser asked, to tap Allow.
 
@@ -61,13 +62,13 @@ export function walletStep(route: WalletRoute, messages: PickerMessages, access:
         aside: alreadyAddedLine(messages, route.browser),
         links: [{ ...link(installLabel(messages, route.browser), route.url, true), marks: true }],
       };
-    case 'iphoneSafari':
-      return {
-        title: phone.appTitle,
-        text: phone.appText,
-        aside: alreadyAddedLine(messages, 'safari'),
-        links: [link(phone.appButton, route.appUrl, true)],
-      };
+    case 'iphoneSafari': {
+      const links = [link(phone.appButton, route.appUrl, true)];
+      if (route.appBrowserUrl) {
+        links.push(link(phone.appBrowserButton, route.appBrowserUrl, false, true));
+      }
+      return { title: phone.appTitle, text: phone.appText, aside: alreadyAddedLine(messages, 'safari'), links };
+    }
     case 'androidApp':
       return androidStep(access, messages);
     case 'iphoneBrowser':

@@ -3,12 +3,12 @@
 // frame key, and every later frame is sealed (frameCipher.ts). Each side numbers its frames from 1, and the
 // page closes the socket on a frame that fails to open or whose number is not one more than the last.
 // Sealing and opening are asynchronous, so the channel chains them: frames leave and arrive in their order.
-// The page tries the ports 47760 to 47769 one at a time and keeps the first whose app greets it.
+// The page tries the ports of LOCAL_PORTS (localPorts.ts) one at a time and keeps the first whose app greets it.
 
 import { deriveFrameKey, openFrame, publicPointOf, sealFrame } from './frameCipher.ts';
+import { LOCAL_CONNECT_SOURCES } from './localPorts.ts';
 import type { LocalSession } from './localSession.ts';
 
-export const LOCAL_PORTS: readonly number[] = Array.from({ length: 10 }, (_, index) => 47760 + index);
 // How long an open socket may stay silent before its hello. Opening itself has no limit of its own: the first
 // time, Chrome holds it while it asks the visitor whether the site may reach apps on this device.
 const HELLO_WAIT_MS = 5_000;
@@ -22,8 +22,8 @@ export interface ChannelEvents {
   onClose(channel: LocalChannel): void;
 }
 
-export function localSocketUrl(port: number, session: Pick<LocalSession, 'id'>): string {
-  return `ws://127.0.0.1:${port}/tensorpass?session=${session.id}`;
+function localSocketUrl(source: string, session: Pick<LocalSession, 'id'>): string {
+  return `${source}/tensorpass?session=${session.id}`;
 }
 
 function appPointOf(text: unknown): Uint8Array<ArrayBuffer> | null {
@@ -137,10 +137,10 @@ export class LocalChannel {
 export async function openChannel(
   session: LocalSession, events: ChannelEvents, openSocket: SocketFactory,
 ): Promise<LocalChannel | null> {
-  for (const port of LOCAL_PORTS) {
+  for (const source of LOCAL_CONNECT_SOURCES) {
     let channel: LocalChannel;
     try {
-      channel = new LocalChannel(openSocket(localSocketUrl(port, session)), session, events);
+      channel = new LocalChannel(openSocket(localSocketUrl(source, session)), session, events);
     } catch {
       continue;
     }

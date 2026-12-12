@@ -43,6 +43,8 @@ export const enFailures: FailureMessages = {
     dictation_unavailable: '{account} cannot take dictation. Type your question, or choose an account with '
       + 'dictation in {wallet}.',
     site_tools_failed: 'This site\'s tools are not responding. Try again in a moment.',
+    tool_images_unsupported: '{account} cannot see the images this site\'s tools returned. In {wallet}, choose a '
+      + 'model that reads images, then try again.',
   },
   local: {
     approval_needed: 'TensorPass needs your approval for this site. Tap the TensorPass notification to approve it.',
@@ -63,6 +65,8 @@ export const enFailures: FailureMessages = {
       + 'later.',
     provider_refused: '{account} could not answer this question. Try again in a moment.',
     dictation_unavailable: '{account} cannot take dictation. Type your question instead.',
+    tool_images_unsupported: '{account} cannot see the images this site\'s tools returned. Ask a question that '
+      + 'needs no images.',
   },
   generic: 'Something went wrong. Try again in a moment.',
 };

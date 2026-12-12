@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import OpenAI from 'openai';
+import type { ConnectedState } from '../connectionState.ts';
 import type { ChatRequest, ProviderSession } from '../types.ts';
 import { createWalletFetch } from './walletFetch.ts';
 
@@ -21,8 +22,8 @@ function approvingWallet() {
     },
   };
   let approve: () => void = () => undefined;
-  const connected = new Promise<ProviderSession>((resolve) => {
-    approve = () => resolve(session);
+  const connected = new Promise<ConnectedState>((resolve) => {
+    approve = () => resolve({ status: 'connected', providerName: 'Claude', session });
   });
   return { chats, approve, fetch: createWalletFetch(() => connected) };
 }

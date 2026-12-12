@@ -1,6 +1,6 @@
 {
   "name": "@tensorpass/aiconnect",
-  "version": "0.1.19",
+  "version": "0.1.21",
   "description": "Headless SDK: connect a visitor's own AI account and run the site's tools with it.",
   "keywords": [
     "ai",
@@ -45,6 +45,10 @@
     "./callback": {
       "types": "./dist/callback.d.ts",
       "default": "./dist/callback.js"
+    },
+    "./local-connection": {
+      "types": "./dist/localConnection/localPorts.d.ts",
+      "default": "./dist/localConnection/localPorts.js"
     }
   },
   "bin": {

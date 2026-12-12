@@ -1,34 +1,19 @@
-// What the model reads of an MCP tool result. The chat format gives a tool's answer to the model as text, so every
-// block of the result becomes text and none is dropped. A result of text blocks alone reads as their text, as the
-// tool wrote it. Any other result reads as one JSON document holding each block, plus the structured content when no
-// text block already holds it: the answer guard reads the addresses of a JSON result as the tool's own (see
-// `toolFields` in answerGuard.ts), so the address of a resource or of a resource link is a link the answer may give.
-// The model receives no image, sound or binary resource: the document says what each one is, and its base64 stays
-// out of the text, so neither the model nor the guard reads it.
+// What the model reads of an MCP tool result. Every block of the result reaches the model and none is dropped. A
+// result of text blocks alone reads as their text, as the tool wrote it. When the model reads images in tool results,
+// a result with images reads as parts, one per block: a text block as its text, an image block as the image, and
+// any other block, and the structured content when no text block already holds it, as its JSON. Any other result
+// reads as one JSON document holding each block, plus the structured content when no text block already holds it.
+// The answer guard reads the addresses of a result in JSON as the tool's own (see `toolFields` in answerLinks.ts),
+// so the address of a resource or of a resource link is a link the answer may give. The model receives no sound and
+// no binary resource: the document says what each one is, and its base64 stays out of the text, so neither the
+// model nor the guard reads it.
 
 import type { CallToolResult, ContentBlock, EmbeddedResource } from '@modelcontextprotocol/client';
-
-// Stands in for the bytes of an image, a sound or a binary resource.
-const NOT_INCLUDED = 'not included';
+import { dataUrl } from './chatContent.ts';
+import { decodedSize, NOT_INCLUDED, textValue } from './toolResults.ts';
+import type { ToolResultPart } from './types.ts';
 
 type ResultContent = Pick<CallToolResult, 'content' | 'structuredContent'>;
-
-// A text as it sits in the document: the value it holds when it is a JSON object or list, so the guard reads its
-// fields as it reads a result in JSON, and the text itself otherwise.
-function textValue(text: string): unknown {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return typeof parsed === 'object' && parsed !== null ? parsed : text;
-  } catch {
-    return text;
-  }
-}
-
-// The size in bytes of what a base64 string encodes, read from its length, so the data is never decoded.
-function decodedSize(base64: string): number {
-  const padding = base64.length - base64.replace(/=+$/, '').length;
-  return Math.floor((base64.length * 3) / 4) - padding;
-}
 
 function resourceValue({ resource }: EmbeddedResource): Record<string, unknown> {
   const { uri, mimeType } = resource;
@@ -70,10 +55,16 @@ function mirrors(block: ContentBlock, structured: unknown): boolean {
   }
 }
 
-export function toolResultText({ content = [], structuredContent }: ResultContent): string {
-  const structured = structuredContent === undefined || content.some((block) => mirrors(block, structuredContent))
+// The structured content the model still needs: none when a text block already holds it.
+function unmirrored({ content = [], structuredContent }: ResultContent): unknown {
+  return structuredContent === undefined || content.some((block) => mirrors(block, structuredContent))
     ? undefined
     : structuredContent;
+}
+
+export function toolResultText(result: ResultContent): string {
+  const { content = [] } = result;
+  const structured = unmirrored(result);
   if (structured === undefined && content.every((block) => block.type === 'text')) {
     return content.map((block) => block.text).join('\n');
   }
@@ -81,4 +72,32 @@ export function toolResultText({ content = [], structuredContent }: ResultConten
     return JSON.stringify(structured);
   }
   return JSON.stringify({ content: content.map(blockValue), structuredContent: structured });
+}
+
+// The media type of an image a model can receive: one type and subtype, such as `image/png`. The protocol takes any
+// string, and a type with a comma, a parameter or no subtype would make a `data:` URL the conversation cannot read.
+const IMAGE_TYPE = /^image\/[a-z0-9.+-]+$/i;
+
+function blockPart(block: ContentBlock): ToolResultPart {
+  if (block.type === 'text') {
+    return { type: 'text', text: block.text };
+  }
+  if (block.type === 'image' && IMAGE_TYPE.test(block.mimeType)) {
+    return { type: 'image', url: dataUrl({ mediaType: block.mimeType, data: block.data }) };
+  }
+  return { type: 'text', text: JSON.stringify(blockValue(block)) };
+}
+
+// The result as the model reads it: with `images`, a result holding an image reads as parts, and any other result
+// as its text. An image block whose media type names no image reads as its JSON, with its data left out.
+export function toolResultContent(result: ResultContent, images: boolean): string | ToolResultPart[] {
+  const { content = [] } = result;
+  if (!images || !content.some((block) => block.type === 'image')) {
+    return toolResultText(result);
+  }
+  const structured = unmirrored(result);
+  const parts = content.map(blockPart);
+  return structured === undefined
+    ? parts
+    : [...parts, { type: 'text', text: JSON.stringify({ structuredContent: structured }) }];
 }

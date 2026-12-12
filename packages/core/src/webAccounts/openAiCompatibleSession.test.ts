@@ -125,6 +125,33 @@ function searchTools(): ToolSource & { ran: unknown[] } {
 
 const INTERRUPTED = { status: 502, code: 'answer_interrupted' };
 
+test('a tool result\'s text stays in its tool message, and its images follow the tool messages', async () => {
+  const { fetch, calls } = played([stream(TEXT_ANSWER)]);
+  const cover = { type: 'image' as const, url: 'data:image/webp;base64,UklGRg' };
+  await webSession(config(fetch)).chat({ messages: [
+    { role: 'user', content: 'Covers of Piranesi and Circe' },
+    { role: 'assistant', content: '', toolCalls: [
+      { id: 'c1', name: 'cover', arguments: { title: 'Piranesi' } },
+      { id: 'c2', name: 'cover', arguments: { title: 'Circe' } },
+    ] },
+    { role: 'tool', toolCallId: 'c1', name: 'cover', content: [
+      { type: 'text', text: '<tool-result-s>\nPiranesi' }, cover, { type: 'text', text: 'blue\n</tool-result-s>' },
+    ] },
+    { role: 'tool', toolCallId: 'c2', name: 'cover', content: 'No cover for Circe' },
+    { role: 'assistant', content: 'Here they are.' },
+  ] });
+  const messages = calls[0].body.messages as Record<string, unknown>[];
+  assert.deepEqual(messages.slice(2), [
+    { role: 'tool', tool_call_id: 'c1', content: '<tool-result-s>\nPiranesi\nblue\n</tool-result-s>' },
+    { role: 'tool', tool_call_id: 'c2', content: 'No cover for Circe' },
+    { role: 'user', content: [
+      { type: 'text', text: 'The images the tool cover returned (c1):' },
+      { type: 'image_url', image_url: { url: cover.url } },
+    ] },
+    { role: 'assistant', content: 'Here they are.' },
+  ]);
+});
+
 test('a tool call cut at the token limit is not run, and the answer stops as interrupted', async () => {
   // The model is writing the arguments of a call when the provider stops at the token limit.
   const unfinished = { index: 0, id: 'call_1', function: { name: 'search', arguments: '{"q":"ca' } };
@@ -235,6 +262,51 @@ test('a 401 renews the credential once, and a second 401 signs the visitor out o
     .chat({ messages: [] }), { status: 401, message: 'OpenRouter: This plan token is not valid.' });
   assert.deepEqual(refused, [{ account: 'openrouter', key: 'key-1' }]);
   assert.equal(dead.calls.length, 1);
+});
+
+// OpenRouter's 403s, as https://openrouter.ai/docs/api-reference/errors writes them: `error.code` is the status.
+const FLAGGED = {
+  code: 403, message: 'Your chosen model requires moderation and your input was flagged',
+  metadata: {
+    reasons: ['harassment'], flagged_input: 'a question', provider_name: 'OpenAI', model_slug: 'openai/gpt-4o',
+  },
+};
+const BUDGET_SPENT = {
+  code: 403, message: 'Budget limit exceeded (weekly limit). Contact your org admin',
+  metadata: { limit_source: 'openrouter_key_limit', limit_usd: 5, spend_usd: 5 },
+};
+
+test('a 403 keeps the credential: a flagged question is refused, and a spent budget reads as a limit', async () => {
+  const refused: WebCredential[] = [];
+  const onRefused = (credential: WebCredential) => refused.push(credential);
+  const answers: [typeof FLAGGED | typeof BUDGET_SPENT, string][] = [
+    [FLAGGED, 'provider_refused'], [BUDGET_SPENT, 'account_limit'],
+  ];
+  for (const [error, code] of answers) {
+    const { fetch } = played([Response.json({ error }, { status: 403 })]);
+    await assert.rejects(webSession(config(fetch, { onRefused })).chat({ messages: [] }), {
+      status: 403, message: `OpenRouter: ${error.message}`, code,
+    });
+  }
+  assert.deepEqual(refused, []);
+});
+
+test('a 403 the provider sends inside the stream before any text refuses the question', async () => {
+  const blocked = {
+    id: 'gen-1', object: 'chat.completion.chunk',
+    error: {
+      code: 403, message: 'Blocked by the model\'s content filter',
+      metadata: { error_type: 'content_policy_violation' },
+    },
+    choices: [{ index: 0, delta: { content: '' }, finish_reason: 'error' }],
+  };
+  const answers: [unknown, string][] = [
+    [blocked, 'provider_refused'], [{ ...blocked, error: BUDGET_SPENT }, 'account_limit'],
+  ];
+  for (const [event, code] of answers) {
+    const { fetch } = played([stream([event])]);
+    await assert.rejects(webSession(config(fetch)).chat({ messages: [] }), { status: 403, code });
+  }
 });
 
 test('an error the provider sends inside the stream stops the answer with its message', async () => {

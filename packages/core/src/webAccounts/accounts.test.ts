@@ -61,6 +61,30 @@ test('an OpenRouter key\'s page is named by the SHA-256 of the key, which its si
   assert.equal(calls.length, 0);
 });
 
+// OpenRouter's catalog entry of a model, as https://openrouter.ai/api/v1/models/{author}/{slug}/endpoints gives it.
+const catalogEntry = (id: string, inputModalities: string[]) => Response.json({
+  data: { id, architecture: { modality: `${inputModalities.join('+')}->text`, input_modalities: inputModalities } },
+});
+
+test('an OpenRouter model reads what OpenRouter\'s catalog lists as its input modalities', async () => {
+  const { fetch, calls } = played((call) => (call.url.includes('gpt-4o-mini')
+    ? catalogEntry('openai/gpt-4o-mini', ['text', 'image', 'file'])
+    : catalogEntry('meta-llama/llama-3.3-70b-instruct:free', ['text'])));
+  assert.deepEqual(await openRouterAccount('openai/gpt-4o-mini', { fetch }).reads?.(), { image: true, pdf: true });
+  assert.deepEqual(await openRouterAccount('meta-llama/llama-3.3-70b-instruct:free', { fetch }).reads?.(),
+    { image: false, pdf: false });
+  assert.deepEqual(calls.map((call) => call.url), [
+    'https://openrouter.ai/api/v1/models/openai/gpt-4o-mini/endpoints',
+    'https://openrouter.ai/api/v1/models/meta-llama/llama-3.3-70b-instruct%3Afree/endpoints',
+  ]);
+  assert.equal(calls[0].headers.has('authorization'), false);
+});
+
+test('a model OpenRouter\'s catalog does not list leaves what it reads unknown', async () => {
+  const { fetch } = played(() => Response.json({ error: { message: 'Not Found', code: 404 } }, { status: 404 }));
+  await assert.rejects(openRouterAccount('nobody/nothing', { fetch }).reads!(), { message: 'Not Found' });
+});
+
 const PLAN = { gateway: 'https://gateway.test', siteKey: 'tpk_site', level: 'smart' as const };
 
 test('TensorPass\'s sign in names the site key and trades the code with its verifier and address', async () => {

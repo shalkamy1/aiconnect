@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { linkAllowed } from './guards/answerGuard.ts';
-import { toolResultText } from './mcpToolResult.ts';
+import { toolResultContent, toolResultText } from './mcpToolResult.ts';
 
 // 1,498 bytes as base64: 2,000 characters, the last two of them padding.
 const BYTES = `${'A'.repeat(1998)}==`;
@@ -87,4 +87,35 @@ test('a text block in JSON keeps its fields beside other blocks, so its links st
 test('a block of a type this client does not know still leaves its type', () => {
   const content = [{ type: 'hologram' }] as unknown as Parameters<typeof toolResultText>[0]['content'];
   assert.deepEqual(JSON.parse(toolResultText({ content })).content, [{ type: 'hologram', data: 'not included' }]);
+});
+
+test('for a model that reads images, an image result reads as parts, one per block, in the order of the blocks', () => {
+  const result = {
+    content: [
+      { type: 'text' as const, text: 'The cover of Piranesi' },
+      { type: 'image' as const, data: 'aGk=', mimeType: 'image/png' },
+      { type: 'resource_link' as const, uri: 'https://bookshop.example/piranesi', name: 'Piranesi' },
+      { type: 'audio' as const, data: BYTES, mimeType: 'audio/mpeg' },
+    ],
+    structuredContent: { title: 'Piranesi' },
+  };
+  assert.deepEqual(toolResultContent(result, true), [
+    { type: 'text', text: 'The cover of Piranesi' },
+    { type: 'image', url: 'data:image/png;base64,aGk=' },
+    { type: 'text', text: '{"type":"resource_link","name":"Piranesi","uri":"https://bookshop.example/piranesi"}' },
+    { type: 'text', text: '{"type":"audio","mimeType":"audio/mpeg","size":1498,"data":"not included"}' },
+    { type: 'text', text: '{"structuredContent":{"title":"Piranesi"}}' },
+  ]);
+  assert.equal(toolResultContent(result, false), toolResultText(result));
+  const text = { content: [{ type: 'text' as const, text: 'No cover' }] };
+  assert.equal(toolResultContent(text, true), 'No cover');
+});
+
+test('an image block whose media type names no image reads as its JSON, with its data left out', () => {
+  for (const mimeType of ['', 'image/png,text/html', 'image/png;charset=x', 'text/html', 'image']) {
+    const result = { content: [{ type: 'image' as const, data: BYTES, mimeType }] };
+    assert.deepEqual(toolResultContent(result, true), [
+      { type: 'text', text: JSON.stringify({ type: 'image', mimeType, size: 1498, data: 'not included' }) },
+    ]);
+  }
 });

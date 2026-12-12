@@ -11,8 +11,7 @@ import type { WalletRequestError } from '../walletProvider.ts';
 import type { EventWriter } from './eventStream.ts';
 import type { WalletAnswer } from './walletAnswer.ts';
 import {
-  EMPTY_PARAMETERS, allowedToolUse, errorType, filePart, requestToolArguments, toolNameOf, toolResultText, unsupported,
-  userContent,
+  EMPTY_PARAMETERS, allowedToolUse, errorType, filePart, requestToolArguments, toolNameOf, unsupported, userContent,
 } from './wireProtocol.ts';
 import type { AnswerContext, ToolUse, WireProtocol, WireRequest } from './wireProtocol.ts';
 
@@ -103,6 +102,19 @@ function partsOf(content: WireMessage['content']): ContentPart[] {
   return (content ?? []).map(partOf);
 }
 
+// A chat completions tool message holds text only (`ChatCompletionToolMessageParam` in the OpenAI SDK), so OpenAI
+// itself refuses an image there. An app gives a tool's images to the model in a user message after the tool messages.
+function toolMessageText(parts: ContentPart[]): string {
+  if (parts.some((part) => part.type === 'image')) {
+    throw unsupported('images inside a chat completions tool message, which holds text only; send them in a user '
+      + 'message after the tool messages');
+  }
+  if (parts.some((part) => part.type === 'file')) {
+    throw unsupported('files inside tool results');
+  }
+  return textOf(parts);
+}
+
 function assistantMessage(message: WireMessage, names: Map<string, string>): ChatMessage {
   const toolCalls: ToolCall[] = (message.tool_calls ?? []).map((call) => ({
     id: call.id, name: call.function.name, arguments: requestToolArguments(call.function.arguments),
@@ -127,7 +139,7 @@ function readMessages(messages: WireMessage[]): ChatMessage[] {
         return assistantMessage(message, names);
       case 'tool': {
         const toolCallId = message.tool_call_id ?? '';
-        const content = toolResultText(partsOf(message.content));
+        const content = toolMessageText(partsOf(message.content));
         return { role: 'tool', toolCallId, name: toolNameOf(names, toolCallId), content };
       }
       default:
@@ -279,7 +291,7 @@ function body({ message, finishReason, model, usage }: ChatResponse, context: An
 }
 
 function errorBody(error: WalletRequestError) {
-  return { error: { message: error.message, type: errorType(error.status), param: null, code: null } };
+  return { error: { message: error.message, type: errorType(error.status), param: null, code: error.code ?? null } };
 }
 
 export const openAiChat: WireProtocol = {

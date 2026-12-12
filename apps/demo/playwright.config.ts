@@ -13,6 +13,8 @@ export default defineConfig({
   testMatch: '*.e2e.ts',
   outputDir: './test-results',
   timeout: 30_000,
+  // A test left with .only would skip every other test, so CI refuses it.
+  forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
   use: { baseURL: ORIGIN, browserName: 'chromium', trace: 'retain-on-failure' },
   webServer: { command: `vite --port ${PORT} --strictPort`, url: ORIGIN, reuseExistingServer: false },

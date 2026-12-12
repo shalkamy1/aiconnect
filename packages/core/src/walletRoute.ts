@@ -20,8 +20,9 @@ export type WalletRoute =
   // Use TensorPass to open the TensorPass app (`AiConnect.handOverToApp`).
   | { kind: 'androidApp' }
   // In Safari on an iPhone, the visitor installs the AI Wallet app, whose Safari extension connects the page to
-  // the wallet.
-  | { kind: 'iphoneSafari'; appUrl: string }
+  // the wallet. On an iPad presenting as a Mac, `appBrowserUrl` also opens the page in the app's browser, since
+  // Firefox there sends Safari's user agent and cannot run the extension.
+  | { kind: 'iphoneSafari'; appUrl: string; appBrowserUrl?: string }
   // Any other iPhone browser opens the page again in Safari when iOS has the scheme, or in the app's browser.
   | { kind: 'iphoneBrowser'; safariUrl: string | null; appUrl: string };
 
@@ -126,7 +127,13 @@ export function walletRouteOf(signals: BrowserSignals, pageUrl: string): WalletR
     return { kind: 'install', browser, url: walletInstallUrl(browser) };
   }
   if (ios.safari) {
-    return { kind: 'iphoneSafari', appUrl: walletInstallUrl('safari') };
+    // Firefox for iOS on an iPad sends Safari's Mac user agent by default, the same as Safari on an iPad in
+    // desktop mode, so the route cannot tell the two apart and offers the app's browser as a second choice.
+    return {
+      kind: 'iphoneSafari',
+      appUrl: walletInstallUrl('safari'),
+      ...(MAC.test(signals.userAgent) ? { appBrowserUrl: walletAppLink(pageUrl) } : {}),
+    };
   }
   const safariUrl = ios.version >= SAFARI_SCHEME_SINCE ? safariLink(pageUrl) : null;
   return { kind: 'iphoneBrowser', safariUrl, appUrl: walletAppLink(pageUrl) };

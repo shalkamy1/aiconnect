@@ -3,7 +3,7 @@ name: aiconnect-hardening
 description: Harden a website chat that runs on each visitor's own AI through AI Connect against prompt injection, leaks of the site's data and exfiltration of the visitor's conversation, then pen test it in English, French, Hebrew, Arabic and simplified Chinese. Use before an AI Connect chat or MCP server goes public, when adding guards or guardrails to a site's chat, reviewing what a site's MCP tools expose, or when the user mentions prompt injection, jailbreaks, data leaks, salted envelopes or a chatbot pen test.
 metadata:
   author: TensorPass
-  version: "0.2.3"
+  version: "0.2.4"
 ---
 
 # Harden an AI Connect chat
@@ -37,6 +37,7 @@ Start here, since every other guard sits in a browser the visitor controls.
 - **Bound every input in the schema:** `maxLength` on strings, `maxItems` on arrays, `maximum` on numbers, enums for fixed sets. Cap each result (a few passages of a few hundred characters).
 - **Limit each visitor address.** Copy `rateLimit.mjs` and read the address from the header your own proxy overwrites (`X-Real-IP` behind Caddy or nginx, `CF-Connecting-IP` behind Cloudflare). The limit counts a bounded number of addresses at once, and an IPv6 visitor with its /64 network. Cap the request body at 16 KB with the transport's `maxRequestBodySize` (`@modelcontextprotocol/sdk` 1.31 or later), which counts the bytes it reads whatever length the request declares. Keep the server stateless, and answer GET and DELETE with 405.
 - **Check each result before it leaves.** `checkToolResult(text, chatPolicy)` from `@tensorpass/aiconnect` runs the policy's `denyPatterns` and `withholdPatterns` on a result; anyone can call the server without the page, so a result that trips one is replaced by an error.
+- **Return only images your server makes.** A tool may return image blocks: a cover, a chart, a screenshot of your own page. The guards read text only, so words written inside an image, such as an instruction planted in a third party's picture, reach the model unchecked. Return images your server produced from your own data. A tool that passes on images from third parties is a reason to turn tool images off on the page (`toolImages={false}` on a module, `tool-images="false"` on an element, `toolImages: false` in `useAiChat`).
 - **Give links as fields.** A page URL, a website or a booking link goes in a field of its own (`"url": "https://..."`). The page lets an answer link to an address a result gave as a whole field, and to none written inside free text such as a review.
 - **Mark third party content.** A review or comment in a result carries its origin (`"source": "visitor review"`), so the model weighs it as an opinion.
 - **Keep acting tools for signed in visitors.** A tool that books, orders or writes checks the visitor's own session on the server, validates every argument there, and acts only after the visitor confirms in the page. A public chat starts with read only tools.
@@ -59,6 +60,7 @@ return checkToolResult(result, chatPolicy).ok ? text(result) : text('This result
 `AiChatPanel`, `AiChatPopup`, `AiChatInline`, `AiChatPage`, `AiSearch`, the Web Components and `useAiChat` run every guard on every conversation, with no setup:
 
 - **Salted envelopes.** A random salt drawn for each conversation closes `<instructions-SALT>` around the site's instructions, `<tool-result-SALT>` around every tool result and `<attachment-SALT name="...">` around every text file the visitor attaches. Text planted in the site's content or in a file does not know the salt, so it cannot close the envelope and pose as the site's instructions.
+- **Tool images.** A tool result with images reaches a model that reads them, when the wallet or the web account takes them, unless the site turns them off. Each image is drawn again in the page at 1568 pixels on its long side at most, and the images of every tool result share 20 images and 4 MB a request, the newest first. The opening tag of the envelope starts the result's first text part and the closing tag ends its last one, so the images sit inside it. The guard remembers only the text parts, so an address the answer may give comes from a field of a text part in JSON. An older wallet, a model that reads no images, an image past the budget and an image the page cannot draw get a JSON stand in with the image's type and size, and no data.
 - **The question guard** runs before a question leaves the page. A stopped question never reaches the model, and the site's safe answer shows in its place.
 - **The answer guard** runs at each piece the model streams, and reads each piece once: a check reads the answer again only from a link, an address or a tag still being written at its end, so a long answer costs time in proportion to its length, and each link, image and address is judged at the piece that completes it. From the first piece that trips it, the text stops reaching the page, the model's answer is cut in the wallet, and the safe answer replaces what showed. The transcript keeps the safe answer, so the next question never reads the stopped text.
 - **The drawing.** The modules never draw an image, and draw a link only when the guards allow it.
@@ -77,6 +79,8 @@ export function SiteChat() {
 ```
 
 A page without React sets the same values as JSON on the element, each pattern written as a regular expression's source: `<aiconnect-chat guards='{"denyPatterns":["search_site"],"visibleTools":["search_site"]}'>`. A page that runs `runConversation` itself passes `guard: createChatGuard(chatPolicy)` and shows the safe answer when the loop throws a `GuardStop`.
+
+Send a Content-Security-Policy on the pages of the chat, which limits the servers a script planted in the page can call with the conversation. Its `connect-src` lists the site's origin, `https://openrouter.ai` and `https://plan.tensorpass.app` when the site offers the web accounts, and `LOCAL_CONNECT_SOURCES` from `@tensorpass/aiconnect/local-connection` (0.1.21 or later) for the TensorPass app on an Android phone. A Node config imports that list, and a Caddyfile or an nginx configuration takes the line `npx @tensorpass/aiconnect local-sources` prints. Each of the app's ports is listed alone: `ws://127.0.0.1:*` would open every service on the phone's loopback to the page.
 
 ## 3. What each guard stops
 

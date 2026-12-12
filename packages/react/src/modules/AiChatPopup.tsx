@@ -19,7 +19,7 @@ export function AiChatPopup({ ref, ...props }: AiChatPopupProps) {
   const chat = useModuleChat(props);
   const {
     open, show, close, toggle, layerRef, fieldRef, launcherRef, titleId, layerId,
-  } = useOverlay(props, 'phone');
+  } = useOverlay(props, 'phone', { persist: props.persist, restored: chat.restored });
   useModuleHandle(ref, chat.ask, show);
   const label = props.launcherLabel ?? (open ? moduleMessages.closeChat : moduleMessages.openChat);
   return (

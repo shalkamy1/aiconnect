@@ -149,20 +149,30 @@ export class LocalConnection {
 
 let tabConnection: LocalConnection | null = null;
 
+// Reading `sessionStorage` itself throws where the browser blocks storage. A server render has none.
+function tabStorage(page: Window | undefined): Storage | null {
+  try {
+    return page?.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The connection of this tab, or null where a page cannot hold one: on a server, or in a page without
- * WebCrypto, which browsers give secure pages only.
+ * The connection of this tab, or null where a page cannot hold one: on a server, in a page whose browser blocks
+ * storage, or in a page without WebCrypto, which browsers give secure pages only.
  */
 export function localConnection(): LocalConnection | null {
   if (tabConnection) {
     return tabConnection;
   }
   const page = (globalThis as { window?: Window }).window;
-  if (!page?.sessionStorage || !page.crypto?.subtle || typeof WebSocket !== 'function') {
+  const storage = tabStorage(page);
+  if (!page || !storage || !page.crypto?.subtle || typeof WebSocket !== 'function') {
     return null;
   }
   tabConnection = new LocalConnection({
-    storage: page.sessionStorage,
+    storage,
     openSocket: (url) => new WebSocket(url),
     now: () => Date.now(),
     permissions: page.navigator.permissions,

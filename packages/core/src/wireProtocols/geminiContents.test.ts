@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { WalletRequestError } from '../walletProvider.ts';
 import { geminiContents } from './geminiContents.ts';
 
 const URL_GENERATE = new URL('https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent');
@@ -89,7 +90,7 @@ test('an allowed function name the request does not declare is refused with a 40
   }
 });
 
-test('a function response holding parts, its images and files, is refused with a 400', () => {
+test('a function response carries the images of its parts after its response, and refuses a file there', () => {
   const contents = [
     ...QUESTION,
     { role: 'model', parts: [{ functionCall: { id: 'c1', name: 'cover', args: {} } }] },
@@ -100,9 +101,27 @@ test('a function response holding parts, its images and files, is refused with a
   assert.deepEqual(answered.messages.at(-1), {
     role: 'tool', toolCallId: 'c1', name: 'cover', content: '{"title":"Dune"}',
   });
-  const parts = [{ inlineData: { mimeType: 'image/png', data: 'iVBO' } }];
-  contents[2] = { role: 'user', parts: [{ functionResponse: { id: 'c1', name: 'cover', response: {}, parts } }] };
+  const responseWith = (parts: unknown[]) => ({
+    role: 'user', parts: [{ functionResponse: { id: 'c1', name: 'cover', response: {}, parts } }],
+  });
+  contents[2] = responseWith([{ inlineData: { mimeType: 'image/png', data: 'iVBO', displayName: 'cover.png' } }]);
+  assert.deepEqual(geminiContents.read({ contents, tools }, URL_GENERATE).request.messages.at(-1), {
+    role: 'tool', toolCallId: 'c1', name: 'cover',
+    content: [{ type: 'text', text: '{}' }, { type: 'image', url: 'data:image/png;base64,iVBO' }],
+  });
+  contents[2] = responseWith([{ inlineData: { mimeType: 'application/pdf', data: 'JVBERi0' } }]);
   assert.throws(() => geminiContents.read({ contents, tools }, URL_GENERATE), {
-    status: 400, message: 'AI Wallet does not take images or files inside tool results',
+    status: 400, message: 'AI Wallet does not take files inside tool results',
+  });
+});
+
+test('an error has Google\'s shape and status, and a stream reports it as an event of the same shape', () => {
+  const error = new WalletRequestError('Overloaded', 503);
+  const shape = { error: { code: 503, message: 'Overloaded', status: 'UNAVAILABLE' } };
+  assert.deepEqual(geminiContents.error(error), shape);
+  assert.deepEqual(geminiContents.streamError?.(error), { data: shape });
+  const unknown = new WalletRequestError('The answer stopped', 502);
+  assert.deepEqual(geminiContents.streamError?.(unknown), {
+    data: { error: { code: 502, message: 'The answer stopped', status: 'INTERNAL' } },
   });
 });

@@ -10,9 +10,9 @@
 // the old connection is closed once its requests settle, so its event stream does not stay open.
 
 import { Client, SdkHttpError, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { toolResultText } from './mcpToolResult.ts';
+import { toolResultContent, toolResultText } from './mcpToolResult.ts';
 import { toolError } from './toolError.ts';
-import type { ToolCallOptions, ToolDefinition, ToolListOptions, ToolSource } from './types.ts';
+import type { ToolCallOptions, ToolDefinition, ToolListOptions, ToolResultPart, ToolSource } from './types.ts';
 
 // The fetch the client sends its requests with, called with the server's address and the request.
 export type McpFetch = (url: string | URL, init?: RequestInit) => Promise<Response>;
@@ -146,10 +146,12 @@ export class McpToolSource implements ToolSource {
   }
 
   // A stopped answer aborts the call's request, which rejects at once in place of the client's timeout. Every block
-  // of the result reaches the model as text (see mcpToolResult.ts), and a result marked as an error stays a tool error.
-  async callTool(name: string, args: Record<string, unknown>, { signal }: ToolCallOptions = {}): Promise<string> {
+  // of the result reaches the model (see mcpToolResult.ts): its images as images when `images` says the model reads
+  // them, and as text otherwise. A result marked as an error stays a tool error, in text.
+  async callTool(
+    name: string, args: Record<string, unknown>, { signal, images = false }: ToolCallOptions = {},
+  ): Promise<string | ToolResultPart[]> {
     const result = await this.request((client) => client.callTool({ name, arguments: args }, { signal }));
-    const text = toolResultText(result);
-    return result.isError ? toolError(text) : text;
+    return result.isError ? toolError(toolResultText(result)) : toolResultContent(result, images);
   }
 }

@@ -80,8 +80,12 @@ export function splitRow(line: string): string[] {
   const cells: string[] = [];
   let cell = '';
   let at = 0;
+  // Whether the last character the scan read ended a cell. The row's closing pipe is that one, and the raw text
+  // alone can't tell it: `\\|` ends in `\|` and still closes the row, since the scan reads `\\` as one escape.
+  let endsOnPipe = false;
   while (at < text.length) {
     const char = text[at];
+    endsOnPipe = char === '|';
     if (char === '\\') {
       cell += text[at + 1] === '|' ? '|' : text.slice(at, at + 2);
       at += 2;
@@ -107,7 +111,7 @@ export function splitRow(line: string): string[] {
   if (text.startsWith('|')) {
     cells.shift();
   }
-  if (text.endsWith('|') && !text.endsWith('\\|')) {
+  if (endsOnPipe) {
     cells.pop();
   }
   return cells;

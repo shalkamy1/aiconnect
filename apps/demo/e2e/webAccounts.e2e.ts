@@ -67,6 +67,9 @@ async function playOpenRouter(context: BrowserContext, played: Played, isolate =
     ? route.fulfill({ status: 204, headers: CORS })
     : route.fulfill({ headers: CORS, json: { key: 'sk-or-v1-played' } })));
   await context.route('https://openrouter.ai/api/v1/chat/completions', (route) => answerChat(route, played));
+  await context.route('https://openrouter.ai/api/v1/models/**', (route) => route.fulfill({
+    headers: CORS, json: { data: { id: 'openrouter/auto', architecture: { input_modalities: ['text', 'image'] } } },
+  }));
 }
 
 async function playGateway(context: BrowserContext, played: Played, outcome: 'approve' | 'decline') {

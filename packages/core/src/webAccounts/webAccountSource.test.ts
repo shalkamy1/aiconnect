@@ -485,3 +485,65 @@ test('a sign in the tab left for OpenRouter more than its wait ago takes no code
   keepForRedirect(pending);
   assert.equal(isSignInReturn(location.href), true);
 });
+
+const CATALOG_WAIT = { timeout: 2000 };
+
+test('a connected OpenRouter account reads what its model reads, and takes tool images', CATALOG_WAIT, async () => {
+  installBrowser({ href: `${ORIGIN}/books` });
+  const store = new WebAccountStore(mapStorage());
+  store.save({ account: 'openrouter', key: 'sk-or-1' });
+  const asked: string[] = [];
+  const catalog: HttpFetch = async (url) => {
+    asked.push(url);
+    return Response.json({ data: { id: 'openrouter/auto', architecture: { input_modalities: ['text'] } } });
+  };
+  const { web, changes } = source(store, catalog);
+  const first = web.state();
+  assert.equal(first.status === 'connected' && first.reads, undefined);
+  await until(changes, 'connected');
+  const known = web.state();
+  assert.deepEqual(known.status === 'connected' && known.reads, { image: false, pdf: false });
+  assert.equal(known.status === 'connected' && known.toolImages, true);
+  assert.deepEqual(asked, ['https://openrouter.ai/api/v1/models/openrouter/auto/endpoints']);
+});
+
+test('a question sent before the catalog answers waits for what the model reads', CATALOG_WAIT, async () => {
+  installBrowser({ href: `${ORIGIN}/books` });
+  const store = new WebAccountStore(mapStorage());
+  store.save({ account: 'openrouter', key: 'sk-or-1' });
+  const answers: ((response: Response) => void)[] = [];
+  const catalog: HttpFetch = () => new Promise((resolve) => answers.push(resolve));
+  const { web } = source(store, catalog);
+  assert.equal(web.state().status === 'connected' && web.state().reads, undefined);
+  let settled = false;
+  const waiting = web.readsSettled().then(() => {
+    settled = true;
+  });
+  await Promise.resolve();
+  assert.equal(settled, false);
+  assert.equal(answers.length, 1);
+  answers[0](Response.json({ data: { architecture: { input_modalities: ['text', 'image'] } } }));
+  await waiting;
+  const known = web.state();
+  assert.deepEqual(known.status === 'connected' && known.reads, { image: true, pdf: false });
+  await web.readsSettled();
+  assert.equal(answers.length, 1);
+});
+
+test('a catalog that fails lets the question go as to a model that does not say, and is asked again', CATALOG_WAIT,
+  async () => {
+    installBrowser({ href: `${ORIGIN}/books` });
+    const store = new WebAccountStore(mapStorage());
+    store.save({ account: 'openrouter', key: 'sk-or-1' });
+    let asked = 0;
+    const catalog: HttpFetch = async () => {
+      asked += 1;
+      return new Response('{}', { status: 503 });
+    };
+    const { web } = source(store, catalog);
+    await web.readsSettled();
+    const unknown = web.state();
+    assert.equal(unknown.status === 'connected' && unknown.reads, undefined);
+    await web.readsSettled();
+    assert.equal(asked, 2);
+  });

@@ -2,8 +2,9 @@
 # io.github.tensorpass/aiconnect-docs (https://tensorpass.app/mcp) and io.github.tensorpass/tensorpass-account
 # (https://plan.tensorpass.app/mcp). The registry accepts the tensorpass namespace only from a credential that proves
 # the organization: this job's GitHub OIDC token does, with no stored secret. Each release tag publishes both records
-# under the tag's version, since a version cannot be published twice. A manual run from main publishes the latest
-# release tag's version, without touching npm.
+# under the tag's version. The registry refuses a version published once, so scripts/publish-mcp-records.sh skips a
+# record the registry already lists at that version, and a tag pushed again or a manual rerun ends green. A manual run
+# from main publishes the latest release tag's version, without touching npm.
 name: MCP registry
 
 on:
@@ -59,7 +60,5 @@ jobs:
           done
       - name: Log in with the job's OIDC token
         run: ./mcp-publisher login github-oidc
-      - name: Publish both servers
-        run: |
-          ./mcp-publisher publish mcp-registry/aiconnect-docs.server.json
-          ./mcp-publisher publish mcp-registry/tensorpass-account.server.json
+      - name: Publish the servers the registry does not list yet
+        run: bash scripts/publish-mcp-records.sh

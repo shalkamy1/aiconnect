@@ -10,7 +10,10 @@ export {
 } from './chatContent.ts';
 export type { InlineData } from './chatContent.ts';
 export { AiConnect } from './client.ts';
-export type { ActiveWebKey, AiConnectOptions, ConnectionState, SdkOptions, WebSignInFailure } from './client.ts';
+export type {
+  ActiveWebKey, AiConnectOptions, ConnectedState, ConnectionState, SdkOptions, WebSignInFailure,
+} from './client.ts';
+export { takesToolImages } from './connectionState.ts';
 export type { LocalAccess } from './localConnection/localAccess.ts';
 export { DICTATION_SAMPLE_RATE } from './dictation.ts';
 export type {
@@ -30,6 +33,7 @@ export type { AndroidBrowser, WalletRoute } from './walletRoute.ts';
 export { appendAnswer } from './answerSteps.ts';
 export { isToolError, toolError } from './toolError.ts';
 export { finalAnswer, runConversation } from './toolLoop.ts';
+export { TOOL_IMAGE_LIMITS, toolResultsForModel, toolResultStandIn } from './toolResults.ts';
 export type { ConversationHooks, ConversationOptions } from './toolLoop.ts';
 export type * from './types.ts';
 export { WalletRequestError } from './walletProvider.ts';

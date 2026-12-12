@@ -40,6 +40,8 @@ export const arFailures: FailureMessages = {
     wallet_error: 'لم يتمكّن {wallet} من الإجابة. حاول مرة أخرى بعد قليل.',
     dictation_unavailable: 'لا يقبل {account} الإملاء. اكتب سؤالك، أو اختر في {wallet} حسابًا يقبل الإملاء.',
     site_tools_failed: 'أدوات هذا الموقع لا تستجيب. حاول مرة أخرى بعد قليل.',
+    tool_images_unsupported: 'لا يستطيع {account} رؤية الصور التي أعادتها أدوات هذا الموقع. اختر في {wallet} '
+      + 'نموذجًا يقرأ الصور، ثم حاول مرة أخرى.',
   },
   local: {
     approval_needed: 'ينتظر TensorPass موافقتك على هذا الموقع. اضغط على إشعار TensorPass للموافقة عليه.',
@@ -58,6 +60,8 @@ export const arFailures: FailureMessages = {
     model_unavailable: 'لا يوفّر {account} النموذج الذي يستخدمه هذا الموقع. اربط حسابًا آخر، أو حاول مرة أخرى لاحقًا.',
     provider_refused: 'لم يتمكّن {account} من الإجابة عن هذا السؤال. حاول مرة أخرى بعد قليل.',
     dictation_unavailable: 'لا يقبل {account} الإملاء. اكتب سؤالك بدلًا من ذلك.',
+    tool_images_unsupported: 'لا يستطيع {account} رؤية الصور التي أعادتها أدوات هذا الموقع. اطرح سؤالًا لا يحتاج '
+      + 'إلى صور.',
   },
   generic: 'حدث خطأ ما. حاول مرة أخرى بعد قليل.',
 };

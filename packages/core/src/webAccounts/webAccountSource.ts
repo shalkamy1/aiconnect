@@ -2,10 +2,12 @@
 // site gave its site key, and OpenRouter, offered to every site. The source runs the sign in in a popup or,
 // where the browser blocks it, in the page itself, keeps the credential in the site's storage, and answers
 // the state the client shows while no wallet is found: signing in, connected with the account, or the
-// wallet missing with the last sign in that failed, or with the key the last sign out left working.
+// wallet missing with the last sign in that failed, or with the key the last sign out left working. A connected
+// account whose provider says what its model reads, OpenRouter, is asked once, and the state carries the answer
+// from then on, so the page sends images and PDFs only to a model that reads them.
 
 import type { ActiveWebKey, ConnectionState, WebSignInFailure } from '../connectionState.ts';
-import type { ProviderSession } from '../types.ts';
+import type { ProviderSession, ReadableParts } from '../types.ts';
 import { challengeFor, randomToken } from './pkce.ts';
 import type { HttpFetch } from './openAiCompatibleSession.ts';
 import { openRouterAccount, OPENROUTER_DEFAULT_MODEL } from './openRouterAccount.ts';
@@ -74,6 +76,9 @@ const failureOf = (account: WebAccountId, result: SignInResult): WebSignInFailur
 export class WebAccountSource {
   private readonly accounts: Map<WebAccountId, WebAccount>;
   private readonly sessions = new Map<WebAccountId, ProviderSession>();
+  // What each account's model reads, once its provider answered, and the lookups still running.
+  private readonly reads = new Map<WebAccountId, ReadableParts>();
+  private readonly readsLookups = new Map<WebAccountId, Promise<void>>();
   private pending: Watched | null = null;
   private signingIn: WebAccountId | null = null;
   private failure: WebSignInFailure | undefined;
@@ -114,8 +119,9 @@ export class WebAccountSource {
         ...(this.activeKey ? { activeKey: this.activeKey } : {}),
       };
     }
+    const reads = this.readsOf(account);
     return { status: 'connected', providerName: account.name, model: account.model, session: this.sessionOf(account),
-      account: account.id };
+      account: account.id, ...(reads ? { reads } : {}), ...(account.toolImages ? { toolImages: true } : {}) };
   }
 
   // A page loaded as a sign in's callback: a popup hands the answer to its opener and closes, and a page
@@ -320,6 +326,30 @@ export class WebAccountSource {
     this.signingIn = null;
     this.failure = failure;
     this.onChange();
+  }
+
+  // Resolves once the lookup of what the signed in account's model reads has ended, answered or failed, and at once
+  // when none runs. A question waits for it, so it goes out with what the model reads.
+  async readsSettled(): Promise<void> {
+    const held = this.store.read();
+    const account = held ? this.accounts.get(held.account) : undefined;
+    if (account) {
+      this.readsOf(account);
+      await this.readsLookups.get(account.id);
+    }
+  }
+
+  // What the account's model reads, once known. The first state that connects the account asks its provider, and the
+  // answer changes the state. A failed answer leaves it unknown, and is asked again at the next connected state.
+  private readsOf(account: WebAccount): ReadableParts | undefined {
+    if (account.reads && !this.reads.has(account.id) && !this.readsLookups.has(account.id)) {
+      const lookup = account.reads().then((reads) => {
+        this.reads.set(account.id, reads);
+        this.onChange();
+      }, () => undefined).finally(() => this.readsLookups.delete(account.id));
+      this.readsLookups.set(account.id, lookup);
+    }
+    return this.reads.get(account.id);
   }
 
   private sessionOf(account: WebAccount): ProviderSession {

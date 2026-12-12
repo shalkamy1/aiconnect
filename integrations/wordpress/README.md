@@ -6,7 +6,7 @@ A WordPress plugin that adds the AI Connect chat to a site, as the **AI Connect 
 | --- | --- |
 | `aiconnect/aiconnect.php` | The plugin's header and its hooks. |
 | `aiconnect/includes/class-aiconnect-script.php` | Registers the Web Components script, loaded deferred by the pages that show a chat, and gives the address of the sign in return page. |
-| `aiconnect/includes/class-aiconnect-chat.php` | The shortcode and the block's server render, which write the `<aiconnect-chat>` element with the return page as `sign-in-callback`. |
+| `aiconnect/includes/class-aiconnect-chat.php` | The shortcode and the block's server render, which write the `<aiconnect-chat>` element with the return page as `sign-in-callback`. The block's "Keep the conversation from page to page" setting writes `persist="chat"`, and the shortcode takes its own name, as `[aiconnect_chat persist="support"]`, so the conversation follows the visitor from page to page. For a signed in user the element's name also carries a hash of the user's ID, so after a sign out the next person in that tab starts with an empty chat. |
 | `aiconnect/sign-in.html` | The return page of the web sign ins, a static page that loads `aiconnect-callback.js`. The web server serves it without WordPress, at `/wp-content/plugins/aiconnect/sign-in.html`, an address without a query string in both permalink settings. |
 | `aiconnect/includes/class-aiconnect-mcp.php` | The MCP server: `search_posts` and `get_post`, over the posts any visitor can read. |
 | `aiconnect/includes/class-aiconnect-settings.php` | Settings, AI Connect: the site's TensorPass site key, written on every chat so a visitor without AI Wallet can sign in to the TensorPass plan. Without it, those visitors are offered OpenRouter. |

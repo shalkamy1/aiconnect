@@ -13,7 +13,8 @@
     "heading": { "type": "string", "default": "" },
     "launcherLabel": { "type": "string", "default": "" },
     "placeholder": { "type": "string", "default": "" },
-    "system": { "type": "string", "default": "" }
+    "system": { "type": "string", "default": "" },
+    "persist": { "type": "boolean", "default": false }
   },
   "supports": { "html": false, "multiple": false },
   "editorScript": "file:./edit.js"
