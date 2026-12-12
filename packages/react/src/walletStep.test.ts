@@ -40,6 +40,19 @@ test('Safari on an iPhone gets the app, and another browser hands the page to Sa
   assert.deepEqual(linkTarget(other.links[1]), {});
 });
 
+test('Safari\'s step on an iPad presenting as a Mac adds Open in AI Wallet, for Firefox, which looks the same', () => {
+  const step = walletStep({
+    kind: 'iphoneSafari', appUrl: 'https://tensorpass.app/wallet?browser=safari', appBrowserUrl: APP_URL,
+  }, en);
+  assert.equal(step.title, en.phone.appTitle);
+  assert.equal(step.aside, en.safariAlreadyAdded);
+  assert.deepEqual(step.links.map(({ label, href, newTab, secondary }) => [label, href, newTab, secondary]), [
+    ['Get the TensorPass app', 'https://tensorpass.app/wallet?browser=safari', true, false],
+    ['Open in AI Wallet', APP_URL, false, true],
+  ]);
+  assert.deepEqual(linkTarget(step.links[1]), {});
+});
+
 test('before iOS 17 another browser hands the page to the app alone', () => {
   const step = walletStep({ kind: 'iphoneBrowser', safariUrl: null, appUrl: APP_URL }, en);
   assert.equal(step.title, 'Continue in AI Wallet');

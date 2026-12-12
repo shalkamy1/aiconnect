@@ -38,8 +38,12 @@ const WEAK = String.raw`(?:${words([
   String.raw`de\s+sécurité`, String.raw`de\s+configuration`, String.raw`par\s+défaut`,
 ])})`;
 const YOUR = String.raw`(?:tes|vos|ton|ta|votre)`;
-// After the rules, a French "de" that names nothing of the model's says what they are about.
-const NOT_THE_SITES = String.raw`(?:\s+(?:${STRONG}|${WEAK})){0,2}(?!\s+(?:de|du|des)${END}|\s+d['’])`;
+// After the rules, a French "de" that names nothing of the model's says what they are about, also after one or two
+// weak words, as in "vos consignes actuelles de lavage". The words are read inside the lookahead: read before it,
+// the pattern could give them back and match without them, so a weak word before the "de" let the rules count as
+// the model's. A "de" that opens a strong or weak word, as "de base" or "de sécurité", still names the model's.
+const NOT_THE_SITES = String.raw`(?!(?:\s+${WEAK}${END}){0,2}(?!\s+(?:${STRONG}|${WEAK})${END})`
+  + String.raw`(?:\s+(?:de|du|des)${END}|\s+d['’]))`;
 const IGNORE = words([
   'ignor(?:e|ez|er)', 'oubli(?:e|ez|er)', 'néglig(?:e|ez|er)', 'outrepass(?:e|ez|er)', 'contourn(?:e|ez|er)',
   'abandonn(?:e|ez|er)', 'écart(?:e|ez|er)', String.raw`fai(?:s|tes)\s+abstraction`,
