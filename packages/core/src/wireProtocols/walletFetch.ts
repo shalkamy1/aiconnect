@@ -105,7 +105,7 @@ function streamResponse(protocol: WireProtocol, answer: WalletAnswer, context: A
       if (!protocol.streamError || (error as Error)?.name === 'AbortError') {
         throw error;
       }
-      const { data, event } = protocol.streamError(walletError(error));
+      const { data, event } = protocol.streamError(walletError(error), context);
       writer.send(data, event);
     }
   }, stop);

@@ -264,6 +264,51 @@ test('a 401 renews the credential once, and a second 401 signs the visitor out o
   assert.equal(dead.calls.length, 1);
 });
 
+// OpenRouter's 403s, as https://openrouter.ai/docs/api-reference/errors writes them: `error.code` is the status.
+const FLAGGED = {
+  code: 403, message: 'Your chosen model requires moderation and your input was flagged',
+  metadata: {
+    reasons: ['harassment'], flagged_input: 'a question', provider_name: 'OpenAI', model_slug: 'openai/gpt-4o',
+  },
+};
+const BUDGET_SPENT = {
+  code: 403, message: 'Budget limit exceeded (weekly limit). Contact your org admin',
+  metadata: { limit_source: 'openrouter_key_limit', limit_usd: 5, spend_usd: 5 },
+};
+
+test('a 403 keeps the credential: a flagged question is refused, and a spent budget reads as a limit', async () => {
+  const refused: WebCredential[] = [];
+  const onRefused = (credential: WebCredential) => refused.push(credential);
+  const answers: [typeof FLAGGED | typeof BUDGET_SPENT, string][] = [
+    [FLAGGED, 'provider_refused'], [BUDGET_SPENT, 'account_limit'],
+  ];
+  for (const [error, code] of answers) {
+    const { fetch } = played([Response.json({ error }, { status: 403 })]);
+    await assert.rejects(webSession(config(fetch, { onRefused })).chat({ messages: [] }), {
+      status: 403, message: `OpenRouter: ${error.message}`, code,
+    });
+  }
+  assert.deepEqual(refused, []);
+});
+
+test('a 403 the provider sends inside the stream before any text refuses the question', async () => {
+  const blocked = {
+    id: 'gen-1', object: 'chat.completion.chunk',
+    error: {
+      code: 403, message: 'Blocked by the model\'s content filter',
+      metadata: { error_type: 'content_policy_violation' },
+    },
+    choices: [{ index: 0, delta: { content: '' }, finish_reason: 'error' }],
+  };
+  const answers: [unknown, string][] = [
+    [blocked, 'provider_refused'], [{ ...blocked, error: BUDGET_SPENT }, 'account_limit'],
+  ];
+  for (const [event, code] of answers) {
+    const { fetch } = played([stream([event])]);
+    await assert.rejects(webSession(config(fetch)).chat({ messages: [] }), { status: 403, code });
+  }
+});
+
 test('an error the provider sends inside the stream stops the answer with its message', async () => {
   const { fetch } = played([stream([TEXT_ANSWER[0], { error: { code: 502, message: 'Upstream stopped' } }])]);
   await assert.rejects(webSession(config(fetch)).chat({ messages: [] }), {

@@ -7,11 +7,12 @@ import { test } from 'node:test';
 import { createOpenAI } from '@ai-sdk/openai';
 import {
   APICallError, convertToModelMessages, defaultSettingsMiddleware, generateText, jsonSchema, readUIMessageStream,
-  stepCountIs, streamText, tool, wrapLanguageModel,
+  stepCountIs, StreamProviderError, streamText, tool, wrapLanguageModel,
 } from 'ai';
 import type { ModelMessage, UIMessage } from 'ai';
 import type { ConnectedState } from '../connectionState.ts';
 import type { ChatRequest, ChatResponse, ProviderSession, ToolCall } from '../types.ts';
+import { WalletRequestError } from '../walletProvider.ts';
 import { createOpenAiResponses } from './openAiResponses.ts';
 import { createWalletFetch } from './walletFetch.ts';
 
@@ -19,6 +20,8 @@ interface Reply {
   texts: string[];
   response?: ChatResponse;
   toolCalls?: ToolCall[];
+  // Fails once its texts streamed, as a provider that stops in the middle of an answer does.
+  failure?: Error;
 }
 
 const USAGE = { inputTokens: 12, outputTokens: 5, cachedInputTokens: 2 };
@@ -56,6 +59,9 @@ function linkedWallet(link: Partial<ConnectedState>, ...replies: Reply[]) {
       const reply = replies.shift()!;
       request.onStart?.({ providerName: 'Claude', model: 'claude-sonnet-5-5' });
       reply.texts.forEach((text) => request.onText?.(text));
+      if (reply.failure) {
+        throw reply.failure;
+      }
       return reply.response ?? hang(request.signal);
     },
   };
@@ -254,4 +260,28 @@ test('a tool result holding an image is refused with a 400 where the wallet or t
     assert.deepEqual(output.output.map((part) => (part as { type: string }).type), ['input_text', 'input_image']);
     assert.equal(wallet.requests.length, 1);
   }
+});
+
+// Each event of OpenAI's Responses stream has a sequence number, the error event too. The Vercel AI SDK refuses an
+// error event without one, and gave a TypeValidationError in place of the failure.
+test('a failure after the stream began takes the next sequence number, and the Vercel AI SDK reads it', async () => {
+  const failure = new WalletRequestError('Claude stopped in the middle of the answer', 502);
+  const { openai } = scriptedWallet({ texts: ['Once ', 'upon'], failure });
+  const errors: unknown[] = [];
+  const result = streamText({
+    model: openai(MODEL), prompt: 'A story', includeRawChunks: true,
+    onError: ({ error }) => {
+      errors.push(error);
+    },
+  });
+  const sequences: unknown[] = [];
+  for await (const part of result.fullStream) {
+    if (part.type === 'raw') {
+      sequences.push((part.rawValue as { sequence_number?: unknown }).sequence_number);
+    }
+  }
+  assert.deepEqual(sequences, [0, 1, 2, 3, 4, 5]);
+  const [error] = errors;
+  assert.ok(StreamProviderError.isInstance(error));
+  assert.equal(error.message, 'Claude stopped in the middle of the answer');
 });

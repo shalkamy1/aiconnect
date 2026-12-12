@@ -37,7 +37,7 @@ export interface WireProtocol {
   body(response: ChatResponse, context: AnswerContext): unknown;
   error(error: WalletRequestError): unknown;
   // How the protocol reports a failure after the stream started; without it the stream breaks.
-  streamError?(error: WalletRequestError): StreamError;
+  streamError?(error: WalletRequestError, context: AnswerContext): StreamError;
 }
 
 // A function the SDK declares without parameters takes an empty object.

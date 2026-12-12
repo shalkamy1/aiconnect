@@ -52,6 +52,14 @@ test('an escaped pipe and a pipe in a closed code span stay in their cell', () =
   assert.deepEqual(splitRow('| a \\| b | `x \\| y` |'), ['a | b', '`x | y`']);
   assert.deepEqual(splitRow('a | b'), ['a', 'b']);
   assert.deepEqual(splitRow('|'), []);
+  // An escaped backslash before the closing pipe leaves that pipe closing the row, as GitHub reads it (#239). An
+  // escaped pipe at the end of the row is still text in the last cell.
+  assert.deepEqual(splitRow('| Name | Path \\\\|'), ['Name', 'Path \\\\']);
+  assert.deepEqual(splitRow('| Name | Path \\\\\\|'), ['Name', 'Path \\\\|']);
+  assert.deepEqual(splitRow('| Name | Path \\|'), ['Name', 'Path |']);
+  const backslash = table('| Name | Path \\\\|\n| --- | --- |\n| Example | value |');
+  assert.equal(backslash.header.length, 2);
+  assert.deepEqual(backslash.rows, [[text('Example'), text('value')]]);
   // A code span nothing closes holds no pipe: the pipe after it still ends the cell.
   assert.deepEqual(table('| A | B |\n|---|---|\n| `x | y |').rows[0], [text('`x'), text('y')]);
   assert.deepEqual(splitRow('| `a | ``b | c |'), ['`a', '``b', 'c']);
