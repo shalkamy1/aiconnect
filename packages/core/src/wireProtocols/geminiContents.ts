@@ -3,7 +3,7 @@
 // as plain data events of the same response shape; the last one carries the tool calls, the
 // finish reason and the token counts. Gemini may leave tool call ids out: calls then get one in
 // order, and each result answers the first open call of its name. A function response carries its images in its
-// `parts`.
+// `parts`. A failure once the stream began is one more data event holding the error in Google's shape.
 
 import { textOf } from '../chatContent.ts';
 import type {
