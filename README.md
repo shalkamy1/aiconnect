@@ -311,9 +311,25 @@ The element's `renderToolResults` property draws your own cards for a turn's too
       // A search that failed, or that answers in plain text such as "No book matches", has no cards.
       return null;
     }
+    if (!Array.isArray(books) || books.length === 0) {
+      return null;
+    }
+    const isBook = (value) => (
+      typeof value === 'object'
+      && value !== null
+      && !Array.isArray(value)
+      && typeof value.title === 'string'
+      && value.title.trim() !== ''
+      && typeof value.author === 'string'
+      && value.author.trim() !== ''
+    );
+    const validBooks = books.filter(isBook);
+    if (validBooks.length === 0) {
+      return null;
+    }
     const list = document.createElement('ul');
     list.className = 'book-cards';
-    for (const book of books) {
+    for (const book of validBooks) {
       const card = document.createElement('li');
       card.textContent = `${book.title}, ${book.author}`;
       list.append(card);
@@ -324,6 +340,91 @@ The element's `renderToolResults` property draws your own cards for a turn's too
 ```
 
 The node becomes a child of the element, so your page's own styles reach it. Fill it with `textContent`, since a tool's result may hold text a visitor wrote. The element calls the function again at each piece of the answer. The card in place stays, with the focus and what the visitor typed in it, while the function draws the same markup from the same results. A function that throws draws nothing and leaves the error in the console.
+
+The same callback can render a business result. In the B2B export example behind [accepted issue #597](https://github.com/tensorpass/aiconnect/issues/597), `build_quote` returns a `{ quote }` object with the product, terms, quantity, unit prices, total, containers, packing, lead time and validity date. The linked demo uses fictional catalogue and freight values; this callback reads each displayed figure directly from the tool result, not the model's prose.
+
+```html
+<script>
+  const isRecord = (value) => (
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+  );
+  const isQuote = (quote) => {
+    if (!isRecord(quote)) {
+      return false;
+    }
+    const textFields = ['sku', 'product', 'terms', 'packing', 'validUntil'];
+    const numberFields = ['quantityKg', 'usdPerKg', 'usdPerLb', 'totalUsd'];
+    const date = typeof quote.validUntil === 'string'
+      ? new Date(`${quote.validUntil}T00:00:00Z`)
+      : null;
+    return textFields.every((field) => (
+      typeof quote[field] === 'string' && quote[field].trim() !== ''
+    ))
+      && numberFields.every((field) => Number.isFinite(quote[field]) && quote[field] > 0)
+      && Number.isInteger(quote.containers20ft) && quote.containers20ft > 0
+      && Number.isInteger(quote.leadTimeDays) && quote.leadTimeDays > 0
+      && date !== null && !Number.isNaN(date.getTime())
+      && date.toISOString().slice(0, 10) === quote.validUntil;
+  };
+
+  document.querySelector('aiconnect-chat').renderToolResults = (turn) => {
+    const call = turn.tools.find(({ call, result }) => call.name === 'build_quote' && result);
+    if (!call?.result || call.result.startsWith('Tool error:')) {
+      return null;
+    }
+    let quote;
+    try {
+      quote = JSON.parse(call.result)?.quote;
+    } catch {
+      return null;
+    }
+    if (!isQuote(quote)) {
+      return null;
+    }
+
+    const card = document.createElement('article');
+    card.className = 'export-quote';
+    const heading = document.createElement('h3');
+    heading.textContent = quote.product;
+    const terms = document.createElement('p');
+    terms.textContent = `${quote.sku} · ${quote.terms}`;
+    const details = document.createElement('dl');
+    const money = (value) => value.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const rows = [
+      ['Quantity', `${quote.quantityKg.toLocaleString('en-US')} kg`],
+      ['Unit rates (rounded)', `USD ${quote.usdPerKg.toFixed(2)} / kg · USD ${quote.usdPerLb.toFixed(2)} / lb`],
+      ['Total (before unit-price rounding)', `USD ${money(quote.totalUsd)}`],
+      ['Containers', `${quote.containers20ft} × 20 ft`],
+      ['Packing', quote.packing],
+      ['Lead time', `${quote.leadTimeDays} days`],
+      ['Valid until', quote.validUntil],
+    ];
+    for (const [label, value] of rows) {
+      const name = document.createElement('dt');
+      name.textContent = label;
+      const detail = document.createElement('dd');
+      detail.textContent = value;
+      details.append(name, detail);
+    }
+    const request = document.createElement('button');
+    request.type = 'button';
+    request.textContent = 'Request a proforma';
+    request.addEventListener('click', () => {
+      request.dispatchEvent(new CustomEvent('aiconnect-proforma-request', {
+        bubbles: true,
+        detail: { sku: quote.sku, quantityKg: quote.quantityKg, terms: quote.terms },
+      }));
+    });
+    card.append(heading, terms, details, request);
+    return card;
+  };
+</script>
+```
+
+The proforma button emits `aiconnect-proforma-request` with the quote's SKU, quantity and terms. The page handles that event in its own authenticated sales workflow; rendering a card does not submit an order or send a quote. Build the final action on the site's server, not from model-generated values.
 
 A page built with plain JavaScript and a bundler can use `AiConnect` and `runConversation` without React. The [JavaScript quickstart](https://tensorpass.app/docs/quickstart/javascript) shows how to build the connect button and the chat yourself.
 
