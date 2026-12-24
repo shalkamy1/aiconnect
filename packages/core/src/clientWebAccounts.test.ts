@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import { AiConnect } from './client.ts';
 import type { ConnectionState } from './connectionState.ts';
 import type { WalletLink } from './types.ts';
@@ -43,14 +44,18 @@ function settled(client: AiConnect): Promise<ConnectionState> {
   });
 }
 
-test('without the wallet, a web account signed in on an earlier visit connects the site', async () => {
+const catalog = async () => Response.json({ data: { architecture: { input_modalities: ['text'] } } });
+
+test('without the wallet, a web account signed in on an earlier visit connects the site', async (t) => {
+  t.mock.method(globalThis, 'fetch', catalog);
   const stored = new Map([[WEB_ACCOUNT_KEY, JSON.stringify({ account: 'openrouter', key: 'sk-or-1' })]]);
   pageWithoutWallet(stored);
   const client = new AiConnect({ openRouterModel: 'vendor/model' });
-  const state = await settled(client);
+  const state = await client.settledState();
   assert.equal(state.status, 'connected');
   assert.equal(state.status === 'connected' && state.account, 'openrouter');
   assert.equal(state.status === 'connected' && state.model, 'vendor/model');
+  assert.deepEqual(state.status === 'connected' && state.reads, { image: false, pdf: false });
   assert.deepEqual(client.webAccounts, ['openrouter']);
   await client.disconnect();
   assert.equal(client.state.status, 'noWallet');
@@ -246,8 +251,6 @@ test('settledState waits when a sign in begins while readsSettled is still in fl
 
 // The account menu offers Connect as soon as the page sees a wallet. A web account can be answering already,
 // so the state visible to the visitor need not be 'noWallet' when the wallet announces itself.
-const catalog = async () => Response.json({ data: { architecture: { input_modalities: ['text'] } } });
-
 async function signedInWithoutWallet() {
   const stored = new Map([[WEB_ACCOUNT_KEY, JSON.stringify({ account: 'openrouter', key: 'fixture' })]]);
   pageWithoutWallet(stored);
@@ -314,4 +317,52 @@ test('a wallet announced during a web sign in is available when the visitor canc
   assert.ok(answers.link);
   answers.link(APPROVED);
   assert.equal((await client.settledState()).status, 'connected');
+});
+
+// OpenRouter's key exchange and model catalog, and the popup of its sign in, which hands its answer back to the page
+// as the return page does.
+function playedOpenRouter(t: TestContext) {
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => (String(input).endsWith('/auth/keys')
+    ? Response.json({ key: 'sk-or-1' })
+    : catalog()));
+  const popup = { close: () => undefined, closed: false, location: { href: '' } };
+  Object.assign(window, { open: () => popup });
+  return {
+    answer: () => {
+      const state = new URL(popup.location.href).searchParams.get('state');
+      const data = { type: 'aiconnect:sign-in', state, code: 'code-1' };
+      window.dispatchEvent(new MessageEvent('message', { data, origin: location.origin }));
+    },
+  };
+}
+
+test('with the wallet installed and the site not connected in it, a web sign in shows until it ends', async (t) => {
+  pageWithoutWallet(new Map());
+  const openRouter = playedOpenRouter(t);
+  const answers = slowWallet();
+  const client = new AiConnect();
+  // The statuses the page shows in turn. The account's state comes again once the catalog says what its model reads.
+  const states: string[] = [];
+  client.subscribe((state) => {
+    if (state.status !== states.at(-1)) {
+      states.push(state.status);
+    }
+  });
+  await tick();
+  answers.status?.({ connected: false });
+  await tick();
+  // A sign in left waiting keeps its timer, and the test runner with it, so the test ends it while the page is there.
+  try {
+    await client.signIn('openrouter');
+    assert.equal(client.state.status, 'signingIn');
+    client.cancelSignIn();
+    assert.equal(client.state.status, 'disconnected');
+    await client.signIn('openrouter');
+    openRouter.answer();
+    const state = await client.settledState();
+    assert.equal(state.status === 'connected' && state.account, 'openrouter');
+    assert.deepEqual(states, ['disconnected', 'signingIn', 'disconnected', 'signingIn', 'connected']);
+  } finally {
+    client.cancelSignIn();
+  }
 });
